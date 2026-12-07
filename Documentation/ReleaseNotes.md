@@ -1,3 +1,32 @@
+# Release notes
+
+Notes for GitHub releases, newest first. `CHANGELOG.md` is the canonical list of changes.
+
+---
+
+# waxen 0.3.0
+
+Waxen explains why macOS won't open an app, disk image, or installer. The default output is now a short verdict in plain language, and `--details` prints the full report.
+
+## Highlights
+
+1. A verdict: `trusted`, `cautious`, `unsigned`, `tampered`, `broken`, or `unknown`
+2. `waxen <path>` works without a subcommand
+3. `--share` writes Markdown for bug reports, and `--json` stays stable
+4. Finder Quick Action: `waxen finder install`
+5. GitHub Action with the verdict in the job summary
+
+## Install
+
+```sh
+brew tap ChloeVPin/waxen https://github.com/ChloeVPin/waxen
+brew install waxen
+```
+
+The Homebrew formula now lives in this repository at `Formula/waxen.rb`. See `README.md` for source builds and CI use.
+
+---
+
 # waxen 0.2.2
 
 Read-only diagnosis of `.app`, `.dmg`, and `.pkg` on Apple Silicon macOS.

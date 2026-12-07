@@ -1,0 +1,57 @@
+name: Bug report
+description: Something in waxen is wrong, crashes, or gives a confusing answer
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for the report. Please do not paste private folder paths, certificate material, or secrets.
+        For an undisclosed security problem, use the [security policy](https://github.com/ChloeVPin/waxen/blob/main/SECURITY.md) instead.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened
+      description: What did you run, and what did waxen say?
+      placeholder: I ran `waxen ~/Downloads/MyApp.dmg` and it said ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: What you expected
+    validations:
+      required: true
+  - type: input
+    id: macos
+    attributes:
+      label: macOS version
+      description: Output of `sw_vers -productVersion` and your Mac model or chip.
+      placeholder: macOS 14.5, Apple Silicon
+    validations:
+      required: true
+  - type: input
+    id: waxen-version
+    attributes:
+      label: waxen version
+      description: Output of `waxen --version`.
+      placeholder: waxen 0.3.0
+    validations:
+      required: true
+  - type: textarea
+    id: report
+    attributes:
+      label: waxen report
+      description: Paste the output of `waxen <path> --share` or `waxen <path> --json`. The share report keeps file names but drops folder paths.
+      render: shell
+    validations:
+      required: true
+  - type: checkboxes
+    id: confirmations
+    attributes:
+      label: Before submitting
+      options:
+        - label: I removed private paths, signing identities, certificate material, and secrets from what I pasted.
+          required: true
+        - label: This is not an undisclosed security vulnerability.
+          required: true

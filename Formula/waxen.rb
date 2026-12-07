@@ -1,9 +1,10 @@
 class Waxen < Formula
   desc "Explain why macOS won't open an app, disk image, or installer"
   homepage "https://github.com/ChloeVPin/waxen"
-  url "https://github.com/ChloeVPin/waxen/archive/refs/tags/v0.3.0.tar.gz"
-  sha256 "c9106939672ae2038934e6db6d6461ccfa63c1030048b4cd43ab3d19fe02ae36"
+  url "https://github.com/ChloeVPin/waxen/releases/download/v0.3.0/waxen-0.3.0-source.tar.gz"
+  sha256 "9e29ddc4f620b869281a0aa630d49132663269dfec3c8ee446cfd9c47a85515c"
   license "MIT"
+  head "https://github.com/ChloeVPin/waxen.git", branch: "main"
 
   depends_on macos: :ventura
 
@@ -25,7 +26,7 @@ class Waxen < Formula
   end
 
   test do
-    assert_match "waxen #{version}", shell_output("#{bin}/waxen --version")
+    assert_match(/\Awaxen \d+\.\d+\.\d+/, shell_output("#{bin}/waxen --version"))
     report = JSON.parse(shell_output("#{bin}/waxen #{testpath}/Missing.app --json", 66))
     assert_equal "target_missing", report.fetch("inspectionStatus")
     assert_equal "inconclusive", report.fetch("launchStatus")

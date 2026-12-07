@@ -2,25 +2,38 @@ name: macOS validation
 
 on:
   push:
+    branches: [main]
   pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: macos-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   macos:
     runs-on: macos-15
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - name: Select Swift
+      - name: Swift version
         run: swift --version
+      - name: Lint scripts, formula, man page, and schema
+        shell: bash
+        run: |
+          ruby -c Formula/waxen.rb
+          for script in Scripts/*.sh action/*.sh; do bash -n "$script"; done
+          mandoc -T lint man/waxen.1
+          python3 -m json.tool Schemas/diagnosis-v1.json >/dev/null
       - name: Test
         run: swift test
       - name: Release build
         run: swift build -c release
-      - name: Validate schema and emitted report
+      - name: Validate emitted report against the schema
         shell: bash
-        run: |
-          python3 -m json.tool Schemas/diagnosis-v1.json >/dev/null
-          swift build -c release
-          bash Scripts/test-schema.sh /tmp/waxen-schema
+        run: bash Scripts/test-schema.sh /tmp/waxen-schema
       - name: Generate fixtures
         run: bash Scripts/make-fixtures.sh /tmp/waxen-fixtures
       - name: Real macOS integration fixtures

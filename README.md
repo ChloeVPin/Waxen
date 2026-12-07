@@ -2,16 +2,38 @@
 
 # Waxen
 
+[![macOS validation](https://github.com/ChloeVPin/waxen/actions/workflows/macos.yml/badge.svg)](https://github.com/ChloeVPin/waxen/actions/workflows/macos.yml)
+[![Latest release](https://img.shields.io/github/v/release/ChloeVPin/waxen?sort=semver)](https://github.com/ChloeVPin/waxen/releases)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
+
 > **“MyApp” is damaged and can’t be opened. You should move it to the Trash.**
 
 macOS shows that message for apps that really are broken, and also for apps that are fine but unsigned. Most people search the error, paste `xattr -cr` from a forum, and switch off a safety check without knowing whether it was protecting them.
 
 waxen tells you whether macOS is right. It answers one question: **who made this app, and has anyone touched it since?**
 
+## Install
+
 ```sh
-brew install ChloeVPin/waxen/waxen
+brew tap ChloeVPin/waxen https://github.com/ChloeVPin/waxen
+brew install waxen
 waxen ~/Downloads/MyApp.dmg
 ```
+
+The formula builds from source and installs the shell completions and the man page. It needs macOS 13 or newer and the Xcode Command Line Tools. On recent Homebrew versions you may need to run `brew trust ChloeVPin/waxen` once before installing. To build the latest `main` instead of the release, use `brew install --HEAD waxen`.
+
+Without Homebrew:
+
+```sh
+swift build -c release
+.build/release/waxen ~/Downloads/MyApp.dmg
+```
+
+No prebuilt notarized binary is published yet.
+
+## What you get
+
+An unsigned app:
 
 ```
 ● Nobody signed this app.
@@ -44,8 +66,6 @@ A modified app gets a different answer:
   → Delete it and download a fresh copy from Jane Doe's own website.
 ```
 
-## What you can get back
-
 | Verdict | Meaning |
 | --- | --- |
 | ✓ This app checks out | Signed, unchanged, and accepted by macOS. If it still won't open, the problem is inside the app. |
@@ -77,7 +97,7 @@ waxen MyApp.app --share     # Markdown to paste into a bug report
 waxen MyApp.app --json      # stable machine-readable report
 ```
 
-The JSON schema is [Schemas/diagnosis-v1.json](Schemas/diagnosis-v1.json). Exit code `1` means a confirmed blocker. The other exit codes are in `man waxen`.
+The JSON schema is [Schemas/diagnosis-v1.json](Schemas/diagnosis-v1.json). Exit code `1` means a confirmed blocker. The other exit codes are in `man waxen`. Which checks are available depends on the macOS version, permissions, and the Apple tools installed.
 
 ## For people who ship Mac apps
 
@@ -86,7 +106,8 @@ When users report that your app "is damaged", ask them for the waxen report inst
 ```markdown
 **App won't open?** Run this and paste the result in an issue:
 
-    brew install ChloeVPin/waxen/waxen
+    brew tap ChloeVPin/waxen https://github.com/ChloeVPin/waxen
+    brew install waxen
     waxen ~/Downloads/YourApp.dmg --share | pbcopy
 ```
 
@@ -102,16 +123,14 @@ To check a release before publishing it, run waxen in CI on the exact file you'l
 
 The job fails on a confirmed blocker, and the verdict appears in the job summary. See [action/README.md](action/README.md).
 
-## Build from source
+## Documentation
 
-```sh
-swift build -c release
-.build/release/waxen /Applications/Calculator.app
-```
-
-Homebrew builds Waxen from source; Xcode Command Line Tools are required. No prebuilt notarized binary is published yet.
-
-Requires macOS 13 or newer. Which checks are available depends on the macOS version, permissions, and the Apple tools installed.
+- [Architecture](Documentation/Architecture.md) - how evidence collection, diagnosis, and rendering fit together
+- [Diagnosis rules](Documentation/DiagnosisRules.md) - the causal rules behind each finding
+- [JSON schema](Documentation/JSONSchema.md) - the machine-readable report
+- [Release checklist](Documentation/ReleaseChecklist.md) - what to verify before shipping
+- [Release automation](Documentation/ReleaseAutomation.md) - signing and notarization in CI
+- [Contributing](CONTRIBUTING.md) and [security policy](SECURITY.md)
 
 ## License
 
