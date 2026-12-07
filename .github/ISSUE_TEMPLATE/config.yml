@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security report
+    url: https://github.com/ChloeVPin/waxen/security/advisories/new
+    about: Report an undisclosed vulnerability privately, not in a public issue.
+  - name: Usage and documentation
+    url: https://github.com/ChloeVPin/waxen#readme
+    about: Install, flags, JSON output, and the Finder Quick Action.

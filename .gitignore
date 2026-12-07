@@ -12,3 +12,9 @@ __pycache__/
 *.zip
 *.p12
 *.p8
+
+# Local action output
+waxen-report.json
+
+# Generated installer fixtures
+*.pkg

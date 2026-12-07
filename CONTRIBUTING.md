@@ -15,6 +15,8 @@ You can compile parser tests on Linux. Those builds cannot collect real signing,
 swift test
 swift build -c release
 python3 -m json.tool Schemas/diagnosis-v1.json >/dev/null
+ruby -c Formula/waxen.rb
+mandoc -T lint man/waxen.1
 bash Scripts/test-action.sh
 ```
 
@@ -46,3 +48,13 @@ A missing tool, a timeout, or a permission error is not proof the app is malicio
 ## Docs
 
 GitHub Flavored Markdown. Direct sentences. No emoji. No em dash. Say when behavior depends on the macOS version, and say what this release does not cover.
+
+The documentation index is [Documentation/README.md](Documentation/README.md). Keep it in step when you add or rename a document.
+
+## Repository layout
+
+1. `Sources/WaxenCore` is the engine and `Sources/waxen` is the executable entry point.
+2. `Tests/WaxenCoreTests` covers parsing, inspection, diagnosis, verdicts, and rendering.
+3. `Formula/waxen.rb` is the Homebrew formula. It installs the tagged release source archive, so update its URL and `sha256` when a release is published.
+4. `action.yml` and `action/` wrap the CLI for GitHub Actions.
+5. `Schemas`, `Scripts`, `Documentation`, `completions`, and `man` hold the supporting files.

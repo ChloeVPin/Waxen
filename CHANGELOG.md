@@ -2,6 +2,14 @@
 
 All notable changes to waxen are documented here.
 
+## Unreleased
+
+### Changed
+
+1. The Homebrew tap now lives in this repository as `Formula/waxen.rb`, so there is one repository to install from and maintain
+2. The formula installs the stable v0.3.0 release source archive, supports `brew install --HEAD`, and is covered by the release checklist
+3. README, release notes, issue templates, and repository metadata were refreshed
+
 ## 0.3.0
 
 The default output is now a short plain-language verdict. `--details` prints the full report.

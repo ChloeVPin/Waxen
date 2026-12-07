@@ -2,8 +2,9 @@
 
 ## Repository quality
 
-1. Confirm the version in `Sources/WaxenCore/Version.swift`, `man/waxen.1`, and the Homebrew formula in `ChloeVPin/homebrew-waxen`.
+1. Confirm the version in `Sources/WaxenCore/Version.swift`, `man/waxen.1`, and `Formula/waxen.rb`.
 1a. Make sure the Homebrew formula has a `caveats` block that points to the Finder Quick Action: `Right-click apps in Finder: waxen finder install`.
+1b. Point the formula at the published release source archive and update its `sha256` from the release `SHA256SUMS`.
 2. Update `CHANGELOG.md`.
 3. Confirm `LICENSE`, `SECURITY.md`, and `CONTRIBUTING.md`.
 4. Validate Markdown for broken links and unsupported characters.
