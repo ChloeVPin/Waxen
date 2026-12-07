@@ -15,7 +15,7 @@ jobs:
     runs-on: macos-15
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Test
         run: swift test
       - name: Release build
@@ -52,7 +52,7 @@ jobs:
       DEVELOPER_ID_APPLICATION: ${{ vars.DEVELOPER_ID_APPLICATION }}
       RELEASE_CREDENTIALS_CONFIGURED: ${{ vars.RELEASE_CREDENTIALS_CONFIGURED }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Verify signing credentials are complete
         shell: bash
         run: |
@@ -66,13 +66,13 @@ jobs:
       - name: Build signed and notarized artifacts
         run: bash Scripts/release-signed.sh "$RUNNER_TEMP/release-artifacts"
       - name: Upload release artifacts
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: waxen-release-${{ github.ref_name }}
           path: ${{ runner.temp }}/release-artifacts/*
       - name: Publish GitHub release
         if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           files: ${{ runner.temp }}/release-artifacts/*
 
@@ -98,7 +98,7 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Package source and checksums
         shell: bash
         run: |
@@ -106,7 +106,7 @@ jobs:
           mkdir release
           git archive --format=tar.gz --prefix="waxen-${version}/" HEAD > "release/waxen-${version}-source.tar.gz"
           (cd release && sha256sum *.tar.gz > SHA256SUMS)
-      - uses: softprops/action-gh-release@v2
+      - uses: softprops/action-gh-release@v3
         with:
           name: Waxen ${{ github.ref_name }}
           body: |
