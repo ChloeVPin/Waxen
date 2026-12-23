@@ -42,6 +42,8 @@ public struct Verdict: Equatable {
     public let developerFix: String?
     /// The finding that decided the verdict, for issue reports and CI.
     public let findingID: String?
+    /// What was judged, for sentences like "If you made this installer".
+    public let noun: String
 
     public init(
         kind: VerdictKind,
@@ -51,7 +53,8 @@ public struct Verdict: Equatable {
         facts: [VerdictFact] = [],
         userStep: String? = nil,
         developerFix: String? = nil,
-        findingID: String? = nil
+        findingID: String? = nil,
+        noun: String = "app"
     ) {
         self.kind = kind
         self.appName = appName
@@ -61,6 +64,7 @@ public struct Verdict: Equatable {
         self.userStep = userStep
         self.developerFix = developerFix
         self.findingID = findingID
+        self.noun = noun
     }
 
     public func fact(_ label: String) -> String? {
@@ -82,6 +86,13 @@ public struct VerdictBuilder {
     }
 
     public func build(from report: DiagnosticReport) -> Verdict {
+        if let installer = report.installer, let verdict = installerVerdict(installer, report: report) {
+            return verdict
+        }
+        return appVerdict(from: report)
+    }
+
+    private func appVerdict(from report: DiagnosticReport) -> Verdict {
         let name = appName(report)
         let security = report.bundle?.security
         let signature = security?.signature
@@ -105,15 +116,26 @@ public struct VerdictBuilder {
                 findingID: "target.missing"
             )
         case .invalidTarget where report.bundle == nil:
-            if blockerIDs.contains("container.no-app") || report.findings.contains(where: { $0.id == "container.no-app" }) {
+            if report.findings.contains(where: { $0.id == "container.no-app" }) {
                 return Verdict(
-                    kind: .broken,
+                    kind: .unknown,
                     appName: name,
                     headline: "There's no app inside this.",
-                    explanation: "waxen opened \(name) but found no .app inside it.",
+                    explanation: "waxen looked through \(name) and found no app to check.",
                     facts: facts,
-                    developerFix: developerFix(report, preferring: ["container.no-app"]),
+                    userStep: "If it holds an installer (.pkg), open the disk image and check that file instead.",
                     findingID: "container.no-app"
+                )
+            }
+            if report.target.kind == .diskImage {
+                return Verdict(
+                    kind: .unknown,
+                    appName: name,
+                    headline: "macOS can't open this disk image.",
+                    explanation: "waxen asked macOS to open \(name) and it said no. The download may be incomplete or damaged.",
+                    facts: facts,
+                    userStep: "Download it again. If the new copy says the same thing, tell the developer.",
+                    findingID: "container.unavailable"
                 )
             }
             return Verdict(
@@ -246,7 +268,8 @@ public struct VerdictBuilder {
         let gatekeeperRejected = security?.gatekeeper.result == .rejected
         let stapleValid = security?.notarization.staple == .valid
         let gatekeeperAccepted = security?.gatekeeper.result == .accepted
-        let noTicket = security?.notarization.staple == .absent || security?.notarization.staple == .invalid
+        let noTicket = security?.notarization.staple == .absent || security?.notarization.staple == .invalid ||
+            gatekeeperDetail.localizedCaseInsensitiveContains("source=Unnotarized")
         if signature?.state == .valid, gatekeeperRejected, stapleValid {
             return Verdict(
                 kind: .unknown,
@@ -258,7 +281,7 @@ public struct VerdictBuilder {
                 findingID: "gatekeeper.assessment"
             )
         }
-        if signature?.state == .valid, (gatekeeperRejected && !stapleValid) || (noTicket && quarantined && !gatekeeperAccepted) {
+        if signature?.state == .valid, noTicket, gatekeeperRejected || (quarantined && !gatekeeperAccepted) {
             let who = shortMaker ?? "a developer"
             return Verdict(
                 kind: .cautious,
@@ -309,11 +332,155 @@ public struct VerdictBuilder {
         )
     }
 
+    // MARK: - Installers
+
+    /// Nil when the installer itself is fine but the app inside it isn't, so
+    /// the app gets to explain what's wrong.
+    private func installerVerdict(_ installer: InstallerInspection, report: DiagnosticReport) -> Verdict? {
+        let name = URL(fileURLWithPath: report.target.inputPath).lastPathComponent
+        let maker = Self.signer(identity: installer.identity, teamID: installer.teamID, state: .valid)
+        let who = maker.map(Self.shortName)
+        let detail = installer.gatekeeper.detail ?? ""
+        let accepted = installer.gatekeeper.result == .accepted
+
+        func verdict(
+            _ kind: VerdictKind,
+            _ headline: String,
+            _ explanation: String,
+            madeBy: String?,
+            apple: String?,
+            step: String?,
+            finding: String
+        ) -> Verdict {
+            var facts: [VerdictFact] = []
+            if let madeBy { facts.append(VerdictFact(label: Self.madeByLabel, value: madeBy)) }
+            if let apple { facts.append(VerdictFact(label: Self.appleLabel, value: apple)) }
+            if let date = report.container?.quarantine.flatMap(downloaded) {
+                facts.append(VerdictFact(label: Self.downloadedLabel, value: date))
+            }
+            let fix = kind == .trusted || kind == .unknown ? nil : developerFix(report, preferring: [finding])
+            return Verdict(
+                kind: kind, appName: name, headline: headline, explanation: explanation, facts: facts,
+                userStep: step, developerFix: fix, findingID: finding, noun: "installer"
+            )
+        }
+        let openAnyway = "try opening it once, then go to System Settings → Privacy & Security and click Open Anyway."
+        let again = "Download it again. If the new copy says the same thing, tell the developer."
+
+        switch installer.signature {
+        case .damaged:
+            return verdict(
+                .broken, "This installer is damaged. It won't open.",
+                "macOS can't read \(name) as a complete installer. The download may be cut short, or the file may not be an installer at all.",
+                madeBy: nil, apple: nil, step: again, finding: "installer.damaged"
+            )
+        case .changed:
+            return verdict(
+                .tampered, "Don't open this installer.",
+                "\(name) no longer matches what was signed. Part of it is missing or different: a download that was cut short, a bad copy, or tampering. waxen can't tell which.",
+                madeBy: nil, apple: accepted ? "Once, but it has changed since" : nil,
+                step: "Delete it and download a fresh copy from the developer's own website.", finding: "installer.changed"
+            )
+        case .revoked:
+            return verdict(
+                .tampered, "Don't open this installer.",
+                "Apple has revoked the certificate \(name) was signed with. That usually means Apple found a problem with the developer or with this software.",
+                madeBy: maker, apple: "No (certificate revoked)",
+                step: "Move it to the Trash. If you need this software, ask the developer what happened.", finding: "installer.revoked"
+            )
+        case .unsigned:
+            return verdict(
+                .unsigned, "Nobody signed this installer.",
+                "\(name) has no signature at all, so macOS can't tell who made it or check that nothing changed. Open-source and hobby projects often ship this way. A missing signature says nothing about whether it's safe.",
+                madeBy: "Nobody (unsigned)", apple: "No",
+                step: "Only open it if you trust where you got it: \(openAnyway)", finding: "installer.unsigned"
+            )
+        case .untrusted:
+            return verdict(
+                .unsigned, "macOS doesn't know who signed this installer.",
+                "\(name) is signed, but not with a certificate from Apple. Anyone can put any name on a signature like that, so it doesn't tell you who made it.",
+                madeBy: who.map { "Says \($0) (not verified)" }, apple: "No",
+                step: "Only open it if you trust where you got it: \(openAnyway)", finding: "installer.untrusted"
+            )
+        case .trusted, .expired:
+            break
+        case .unavailable:
+            return verdict(
+                .unknown, "waxen couldn't check everything.",
+                "macOS didn't say who signed \(name). Run with --details to see its answer.",
+                madeBy: nil, apple: nil, step: nil, finding: "installer.unavailable"
+            )
+        }
+
+        let apple: String
+        if maker == "Apple" {
+            apple = "Yes (made by Apple)"
+        } else if installer.notarized == true {
+            apple = "Yes (notarized)"
+        } else if installer.notarized == false {
+            apple = "No (not notarized)"
+        } else {
+            apple = accepted ? "Accepted by Gatekeeper" : "Couldn't tell"
+        }
+
+        switch installer.gatekeeper.result {
+        case .accepted:
+            // The installer is fine. Speak for it unless the app inside has a confirmed problem.
+            guard report.launchStatus == .clean else { return nil }
+            let checked = maker != "Apple" && installer.notarized == true
+            return verdict(
+                .trusted, "This installer checks out.",
+                "\(name) is signed by \(who ?? "its developer"), hasn't changed since, and "
+                    + (checked ? "Apple checked it for malware." : "macOS accepts it."),
+                madeBy: maker, apple: apple,
+                step: "If it still won't install, the problem is inside the installer. Contact the developer.",
+                finding: "installer.signed"
+            )
+        case .rejected where installer.signature == .expired:
+            return verdict(
+                .cautious, "This installer's signature has expired.",
+                "\(name) was signed by \(who ?? "a developer") and hasn't changed since, but the certificate has run out, so macOS won't open it with a double-click.",
+                madeBy: maker, apple: apple,
+                step: "Look for a newer version first. If there isn't one and you trust \(who ?? "the developer"): \(openAnyway)",
+                finding: "installer.expired"
+            )
+        case .rejected where detail.localizedCaseInsensitiveContains("revoked"):
+            return verdict(
+                .tampered, "Don't open this installer.",
+                "Apple has revoked the certificate \(name) was signed with. That usually means Apple found a problem with the developer or with this software.",
+                madeBy: maker, apple: "No (certificate revoked)",
+                step: "Move it to the Trash. If you need this software, ask the developer what happened.", finding: "installer.gatekeeper"
+            )
+        case .rejected where installer.notarized == true:
+            return verdict(
+                .unknown, "macOS rejected this installer, and waxen can't tell why.",
+                "\(name) is signed by \(who ?? "its developer") and notarized by Apple, but Gatekeeper still said no. That can mean a policy on this Mac or a problem waxen doesn't recognize yet. Run with --details to see its answer.",
+                madeBy: maker, apple: apple, step: nil, finding: "installer.gatekeeper"
+            )
+        case .rejected:
+            return verdict(
+                .cautious, "Apple hasn't checked this installer.",
+                "\(name) is signed by \(who ?? "a developer") and hasn't changed since. It isn't notarized, so Apple never scanned it for malware and macOS won't open it with a double-click.",
+                madeBy: maker, apple: "No (not notarized)",
+                step: "If you trust \(who ?? "the developer"): \(openAnyway)", finding: "installer.gatekeeper"
+            )
+        case .unavailable, .inconclusive:
+            return verdict(
+                .unknown, "waxen couldn't check everything.",
+                "\(name) is signed by \(who ?? "its developer") and hasn't changed since, but Gatekeeper didn't say whether macOS would open it.",
+                madeBy: maker, apple: apple, step: nil, finding: "installer.gatekeeper"
+            )
+        }
+    }
+
     // MARK: - Facts
 
     private func buildFacts(_ report: DiagnosticReport, maker: String?) -> [VerdictFact] {
         var facts: [VerdictFact] = []
-        guard let security = report.bundle?.security else { return facts }
+        let containerDownload = report.container?.quarantine.flatMap(downloaded)
+        guard let security = report.bundle?.security else {
+            return containerDownload.map { [VerdictFact(label: Self.downloadedLabel, value: $0)] } ?? []
+        }
 
         switch security.signature.state {
         case .unsigned:
@@ -332,7 +499,7 @@ public struct VerdictBuilder {
             facts.append(VerdictFact(label: Self.appleLabel, value: apple))
         }
 
-        if let downloaded = downloaded(security.quarantine) {
+        if let downloaded = containerDownload ?? downloaded(security.quarantine) {
             facts.append(VerdictFact(label: Self.downloadedLabel, value: downloaded))
         } else if report.findings.contains(where: { $0.id == "container.quarantine" }) {
             facts.append(VerdictFact(label: Self.downloadedLabel, value: "Yes"))
@@ -410,7 +577,7 @@ public struct VerdictBuilder {
     public static func signer(identity: String?, teamID: String?, state: SignatureState?) -> String? {
         if let identity, !identity.isEmpty {
             switch identity {
-            case "Software Signing", "macOS Software Signing", "Apple Software Signing":
+            case "Software Signing", "macOS Software Signing", "Apple Software Signing", "Software Update":
                 return "Apple"
             case "Apple Mac OS Application Signing":
                 return "Mac App Store developer\(teamID.map { " (\($0))" } ?? "")"
@@ -459,8 +626,6 @@ public struct VerdictBuilder {
             return "\(name) is just an empty shell. Its Contents folder is missing."
         case "bundle.info-plist-missing", "bundle.info-plist-invalid", "bundle.info-plist-not-regular-file":
             return "\(name) is missing or has a broken Info.plist, the file that tells macOS what the app is."
-        case "container.no-app":
-            return "There's no app inside \(name)."
         default:
             return "Part of \(name) is missing or malformed: \(finding.title.prefix(1).lowercased() + finding.title.dropFirst())."
         }

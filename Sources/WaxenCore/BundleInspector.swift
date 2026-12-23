@@ -7,24 +7,28 @@ public final class BundleInspector {
     private let performSecurityChecks: Bool
     private let securityInspectionProvider: SecurityInspectionProvider
     private let containerInspector: ContainerInspector
+    private let installerInspector: InstallerInspector
 
     public init(fileManager: FileManager = .default, performSecurityChecks: Bool = true) {
         self.fileManager = fileManager
         self.performSecurityChecks = performSecurityChecks
         self.securityInspectionProvider = BundleInspector.defaultSecurityInspection
         self.containerInspector = ContainerInspector(fileManager: fileManager)
+        self.installerInspector = InstallerInspector()
     }
 
     init(
         fileManager: FileManager = .default,
         performSecurityChecks: Bool = true,
         securityInspectionProvider: @escaping SecurityInspectionProvider,
-        containerInspector: ContainerInspector = ContainerInspector()
+        containerInspector: ContainerInspector = ContainerInspector(),
+        installerInspector: InstallerInspector = InstallerInspector()
     ) {
         self.fileManager = fileManager
         self.performSecurityChecks = performSecurityChecks
         self.securityInspectionProvider = securityInspectionProvider
         self.containerInspector = containerInspector
+        self.installerInspector = installerInspector
     }
 
     private static func defaultSecurityInspection(path: String) -> (SecurityInspection, [Evidence], [Finding]) {
@@ -714,6 +718,7 @@ public final class BundleInspector {
         var containerFindings = unpacked.findings
         var containerEvidence = unpacked.evidence
         let containerQuarantine = QuarantineInspector().inspect(path: containerURL.path)
+        let container = unpacked.inspection.with(quarantine: containerQuarantine.0)
         if containerQuarantine.0.present {
             let alreadyPresent = containerFindings.contains { $0.id == "quarantine.present" }
             if !alreadyPresent {
@@ -738,6 +743,17 @@ public final class BundleInspector {
             containerEvidence.append(contentsOf: containerQuarantine.1)
         }
 
+        if kind == .installerPackage {
+            return installerReport(
+                at: containerURL,
+                target: target,
+                container: container,
+                containerFindings: containerFindings,
+                containerEvidence: containerEvidence,
+                nested: unpacked.nestedAppPath.map { inspect(pathString: $0) }
+            )
+        }
+
         guard let nestedAppPath = unpacked.nestedAppPath else {
             let inspectionStatus: InspectionStatus
             if !unpacked.inspection.available {
@@ -758,7 +774,7 @@ public final class BundleInspector {
                 inspectionStatus: inspectionStatus,
                 launchStatus: .inconclusive,
                 bundle: nil,
-                container: unpacked.inspection,
+                container: container,
                 findings: containerFindings,
                 diagnosis: Diagnosis(
                     classification: .unavailableEvidence,
@@ -775,11 +791,50 @@ public final class BundleInspector {
         let nestedReport = inspect(pathString: nestedAppPath)
         return mergeContainer(
             originalTarget: target,
-            container: unpacked.inspection,
+            container: container,
             containerFindings: containerFindings,
             containerEvidence: containerEvidence,
             nested: nestedReport,
             kind: kind
+        )
+    }
+
+    /// An installer stands on its own signature. An app inside is checked too,
+    /// but an installer without one is normal: tools, drivers and fonts ship
+    /// that way.
+    private func installerReport(
+        at url: URL,
+        target: TargetInspection,
+        container: ContainerInspection,
+        containerFindings: [Finding],
+        containerEvidence: [Evidence],
+        nested: DiagnosticReport?
+    ) -> DiagnosticReport {
+        let (installer, installerEvidence, installerFindings) = installerInspector.inspect(path: url.path)
+        let findings = installerFindings + containerFindings + (nested?.findings ?? [])
+        let composed = DiagnosisComposer.composeInstaller(
+            findings: findings,
+            installer: installer,
+            permissionLimited: nested?.inspectionStatus == .permissionLimited,
+            limitations: (nested?.diagnosis.limitations ?? []) + [containerLimitation(kind: .installerPackage)]
+        )
+        return DiagnosticReport(
+            target: TargetInspection(
+                inputPath: target.inputPath,
+                resolvedPath: container.nestedApplicationPath ?? target.resolvedPath,
+                kind: target.kind,
+                exists: target.exists,
+                isDirectory: target.isDirectory,
+                isReadable: target.isReadable
+            ),
+            inspectionStatus: composed.inspectionStatus,
+            launchStatus: composed.launchStatus,
+            bundle: nested?.bundle,
+            container: container,
+            installer: installer,
+            findings: findings,
+            diagnosis: composed.diagnosis,
+            evidence: installerEvidence + containerEvidence + (nested?.evidence ?? [])
         )
     }
 

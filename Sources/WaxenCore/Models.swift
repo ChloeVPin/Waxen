@@ -473,25 +473,86 @@ public struct SecurityInspection: Codable, Equatable {
     }
 }
 
+/// What `pkgutil` says about the signature on an installer package.
+public enum InstallerSignature: String, Codable, CaseIterable {
+    /// Signed with a certificate from Apple, and unchanged since.
+    case trusted
+    /// Signed, but not with a certificate macOS recognizes.
+    case untrusted
+    /// Signed with a certificate that has since expired.
+    case expired
+    /// Signed with a certificate Apple withdrew.
+    case revoked
+    /// Signed once, but the contents no longer match.
+    case changed
+    case unsigned
+    /// Not readable as an installer package.
+    case damaged
+    case unavailable
+}
+
+/// The installer package itself, judged apart from any app inside it.
+public struct InstallerInspection: Codable, Equatable {
+    public let signature: InstallerSignature
+    /// The status in Apple's words, such as "signed Apple Software".
+    public let status: String?
+    public let identity: String?
+    public let teamID: String?
+    /// Nil when Apple's tools didn't say either way.
+    public let notarized: Bool?
+    public let gatekeeper: GatekeeperInspection
+
+    public init(
+        signature: InstallerSignature,
+        status: String? = nil,
+        identity: String? = nil,
+        teamID: String? = nil,
+        notarized: Bool? = nil,
+        gatekeeper: GatekeeperInspection
+    ) {
+        self.signature = signature
+        self.status = status
+        self.identity = identity
+        self.teamID = teamID
+        self.notarized = notarized
+        self.gatekeeper = gatekeeper
+    }
+}
+
 public struct ContainerInspection: Codable, Equatable {
     public let kind: ArtifactKind
     public let unpackMethod: String
     public let nestedApplicationPath: String?
     public let available: Bool
     public let detail: String?
+    /// The download mark on the disk image or installer itself.
+    public let quarantine: QuarantineInspection?
 
     public init(
         kind: ArtifactKind,
         unpackMethod: String,
         nestedApplicationPath: String? = nil,
         available: Bool,
-        detail: String? = nil
+        detail: String? = nil,
+        quarantine: QuarantineInspection? = nil
     ) {
         self.kind = kind
         self.unpackMethod = unpackMethod
         self.nestedApplicationPath = nestedApplicationPath
         self.available = available
         self.detail = detail
+        self.quarantine = quarantine
+    }
+
+    func with(quarantine: QuarantineInspection) -> ContainerInspection {
+        ContainerInspection(
+            kind: kind,
+            unpackMethod: unpackMethod,
+            nestedApplicationPath: nestedApplicationPath,
+            available: available,
+            detail: detail,
+            quarantine: quarantine
+        )
     }
 }
 
@@ -582,6 +643,7 @@ public struct DiagnosticReport: Codable, Equatable {
     public let launchStatus: LaunchStatus
     public let bundle: BundleInspection?
     public let container: ContainerInspection?
+    public let installer: InstallerInspection?
     public let findings: [Finding]
     public let diagnosis: Diagnosis
     public let evidence: [Evidence]
@@ -595,6 +657,7 @@ public struct DiagnosticReport: Codable, Equatable {
         launchStatus: LaunchStatus,
         bundle: BundleInspection?,
         container: ContainerInspection? = nil,
+        installer: InstallerInspection? = nil,
         findings: [Finding],
         diagnosis: Diagnosis,
         evidence: [Evidence]
@@ -607,6 +670,7 @@ public struct DiagnosticReport: Codable, Equatable {
         self.launchStatus = launchStatus
         self.bundle = bundle
         self.container = container
+        self.installer = installer
         self.findings = findings
         self.diagnosis = diagnosis
         self.evidence = evidence

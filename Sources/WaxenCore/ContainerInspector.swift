@@ -250,7 +250,8 @@ final class ContainerInspector {
         successDetail: String,
         cleanup: @escaping () -> Void
     ) -> ContainerUnpackResult {
-        let apps = findApplicationBundles(in: searchRoot)
+        // The enumerator answers with /private/var, so count folders from there too.
+        let apps = findApplicationBundles(in: searchRoot.resolvingPrivatePath())
         var evidence = [
             Evidence(
                 id: successEvidenceID,
@@ -278,7 +279,15 @@ final class ContainerInspector {
                 source: searchRoot.path,
                 detail: "No application bundle with a .app extension was found after unpacking the container."
             ))
-            findings.append(Finding(
+            findings.append(kind == .installerPackage ? Finding(
+                id: "container.no-app",
+                status: .passed,
+                severity: .information,
+                confidence: .confirmed,
+                title: "No app inside",
+                explanation: "That is normal for an installer. Command line tools, drivers and fonts have none.",
+                evidenceReferences: ["container.no-app"]
+            ) : Finding(
                 id: "container.no-app",
                 status: .failed,
                 severity: .error,
@@ -465,5 +474,15 @@ final class ContainerInspector {
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
             .filter { !$0.isEmpty }
             .joined(separator: "\n")
+    }
+}
+
+private extension URL {
+    /// `resolvingSymlinksInPath()` strips `/private`, which is the opposite of
+    /// what file enumeration returns. `realpath` gives the same form.
+    func resolvingPrivatePath() -> URL {
+        guard let resolved = realpath(path, nil) else { return self }
+        defer { free(resolved) }
+        return URL(fileURLWithPath: String(cString: resolved), isDirectory: true)
     }
 }

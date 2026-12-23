@@ -48,7 +48,7 @@ public struct ReportRenderer {
 
         if let fix = verdict.developerFix, verdict.kind != .trusted, verdict.kind != .unknown {
             lines.append("")
-            lines.append(contentsOf: wrap("If you made this app: \(fix)", indent: "  ").map(style.dim))
+            lines.append(contentsOf: wrap("If you made this \(verdict.noun): \(fix)", indent: "  ").map(style.dim))
         }
 
         if report.target.exists {

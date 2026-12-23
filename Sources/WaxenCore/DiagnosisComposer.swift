@@ -28,7 +28,9 @@ enum DiagnosisComposer {
         } ?? false
         let completeSecurityInspection = securityInspection != nil && !securityUnavailable && !findings.contains { finding in
             finding.status == .inconclusive &&
-            (finding.id.hasPrefix("quarantine.") || finding.id.hasPrefix("gatekeeper.") || finding.id.hasPrefix("notarization."))
+            (finding.id.hasPrefix("quarantine.") || finding.id.hasPrefix("gatekeeper.") ||
+                // Checking the ticket needs the internet. Gatekeeper's yes stands without it.
+                (finding.id.hasPrefix("notarization.") && securityInspection?.gatekeeper.result != .accepted))
         }
         let summary: String
         if let signatureBlocker, gatekeeperRejected, quarantinePresent {
@@ -62,5 +64,32 @@ enum DiagnosisComposer {
         let inspectionStatus: InspectionStatus = permissionLimited ? .permissionLimited : securityUnavailable ? .securityUnavailable : .complete
         let launchStatus: LaunchStatus = hasBlocker ? .blocked : completeSecurityInspection ? .clean : .inconclusive
         return (inspectionStatus, launchStatus, diagnosis)
+    }
+
+    /// An installer opens when its own signature holds and Gatekeeper says
+    /// yes. A confirmed problem with the app inside still counts.
+    static func composeInstaller(
+        findings: [Finding],
+        installer: InstallerInspection,
+        permissionLimited: Bool,
+        limitations: [String]
+    ) -> (inspectionStatus: InspectionStatus, launchStatus: LaunchStatus, diagnosis: Diagnosis) {
+        let blocker = findings.first { $0.severity == .blocker && $0.status == .failed }
+        let signed = installer.signature == .trusted || installer.signature == .expired
+        let accepted = signed && installer.gatekeeper.result == .accepted
+        let launchStatus: LaunchStatus = blocker != nil ? .blocked : accepted ? .clean : .inconclusive
+        let unavailable = installer.signature == .unavailable || installer.gatekeeper.result == .unavailable
+        let primary = blocker ?? findings.first
+        let diagnosis = Diagnosis(
+            classification: blocker != nil ? .confirmedBlocker : accepted ? .clean : .inconclusive,
+            primaryFindingID: primary?.id,
+            triggerFindingIDs: ["container.quarantine", "quarantine.present"].filter { id in findings.contains { $0.id == id } },
+            summary: blocker == nil && accepted
+                ? "No confirmed launch blocker was found."
+                : primary?.explanation ?? "The installer could not be diagnosed.",
+            confidence: blocker != nil ? .confirmed : .high,
+            limitations: limitations
+        )
+        return (permissionLimited ? .permissionLimited : unavailable ? .securityUnavailable : .complete, launchStatus, diagnosis)
     }
 }

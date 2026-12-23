@@ -647,6 +647,16 @@ struct NotarizationInspector {
     }
 }
 
+/// Gatekeeper asks different questions about opening an app and running an installer.
+enum GatekeeperSubject {
+    case app
+    case installer
+
+    var assessmentType: String { self == .app ? "execute" : "install" }
+    var findingID: String { self == .app ? "gatekeeper.assessment" : "installer.gatekeeper" }
+    var noun: String { self == .app ? "app" : "installer" }
+}
+
 struct GatekeeperInspector {
     private let runner: CommandRunning
 
@@ -654,9 +664,14 @@ struct GatekeeperInspector {
         self.runner = runner
     }
 
-    func inspect(path: String) -> (GatekeeperInspection, [Evidence], [Finding]) {
+    func inspect(path: String, subject: GatekeeperSubject = .app) -> (GatekeeperInspection, [Evidence], [Finding]) {
+        let id = subject.findingID
         #if os(macOS)
-        let result = runner.run("/usr/sbin/spctl", arguments: ["--assess", "--type", "execute", "--verbose=4", "--ignore-cache", path], timeout: 30)
+        let result = runner.run(
+            "/usr/sbin/spctl",
+            arguments: ["--assess", "--type", subject.assessmentType, "--verbose=4", "--ignore-cache", path],
+            timeout: 30
+        )
         let detail = [result.stdout, result.stderr].filter { !$0.isEmpty }.joined(separator: "\n")
         let status: AssessmentResult
         if result.launchError != nil {
@@ -671,20 +686,20 @@ struct GatekeeperInspector {
         let inspection = GatekeeperInspection(result: status, detail: detail)
         let findingStatus: FindingStatus = status == .accepted ? .passed : status == .rejected ? .failed : status == .unavailable ? .unavailable : .inconclusive
         let finding = Finding(
-            id: "gatekeeper.assessment",
+            id: id,
             status: findingStatus,
             severity: status == .accepted ? .information : status == .unavailable || status == .inconclusive ? .error : .blocker,
             confidence: status == .accepted || status == .rejected ? .confirmed : .low,
-            title: status == .accepted ? "Gatekeeper accepted the app" : status == .rejected ? "Gatekeeper rejected the app" : status == .unavailable ? "Gatekeeper assessment unavailable" : "Gatekeeper assessment is inconclusive",
-            explanation: detail.isEmpty ? "spctl returned no details." : detail,
-            evidenceReferences: ["gatekeeper.assessment"],
+            title: status == .accepted ? "Gatekeeper accepted the \(subject.noun)" : status == .rejected ? "Gatekeeper rejected the \(subject.noun)" : status == .unavailable ? "Gatekeeper assessment unavailable" : "Gatekeeper assessment is inconclusive",
+            explanation: Self.explanation(status, noun: subject.noun, detail: detail),
+            evidenceReferences: [id],
             suggestedActions: status == .accepted ? [] : [SuggestedAction(
                 id: "gatekeeper.inspect-signature",
-                title: "Inspect signature and notarization evidence",
-                detail: "Resolve the underlying signature, notarization, or policy issue; do not disable Gatekeeper as a default fix."
+                title: "Fix the signature or notarization first",
+                detail: "Gatekeeper follows from those. Turning it off only hides the problem."
             )]
         )
-        return (inspection, [Evidence(id: "gatekeeper.assessment", kind: .gatekeeper, source: path, detail: detail)], [finding])
+        return (inspection, [Evidence(id: id, kind: .gatekeeper, source: path, detail: detail)], [finding])
         #else
         let inspection = GatekeeperInspection(result: .unavailable, detail: "Gatekeeper assessment requires macOS.")
         return (
@@ -693,6 +708,23 @@ struct GatekeeperInspector {
             [Finding(id: "gatekeeper.unavailable", status: .unavailable, severity: .error, confidence: .low, title: "Gatekeeper inspection unavailable", explanation: "This build is running outside macOS.", evidenceReferences: ["gatekeeper.unavailable"])]
         )
         #endif
+    }
+
+    private static func explanation(_ result: AssessmentResult, noun: String, detail: String) -> String {
+        let reason = source(in: detail).map { " Its reason: \($0)." } ?? ""
+        switch result {
+        case .accepted:
+            return "macOS would open this \(noun).\(reason)"
+        case .rejected:
+            return "macOS won't open this \(noun) unless you allow it yourself.\(reason)"
+        case .unavailable, .inconclusive:
+            return "Gatekeeper didn't give a clear answer."
+        }
+    }
+
+    /// `source=Notarized Developer ID` → `Notarized Developer ID`.
+    static func source(in detail: String) -> String? {
+        detail.split(separator: "\n").first { $0.hasPrefix("source=") }.map { String($0.dropFirst("source=".count)) }
     }
 }
 
