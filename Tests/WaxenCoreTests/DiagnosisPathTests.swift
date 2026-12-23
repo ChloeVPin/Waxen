@@ -170,6 +170,35 @@ final class DiagnosisPathTests: XCTestCase {
         #endif
     }
 
+    #if os(macOS)
+    func testFinderInfoIsNotTamperingButAChangedFileIs() throws {
+        let app = try makeRoot().appendingPathComponent("Labelled.app", isDirectory: true)
+        let contents = app.appendingPathComponent("Contents", isDirectory: true)
+        try FileManager.default.createDirectory(at: contents.appendingPathComponent("MacOS"), withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: contents.appendingPathComponent("Resources"), withIntermediateDirectories: true)
+        try FileManager.default.copyItem(atPath: "/usr/bin/true", toPath: contents.appendingPathComponent("MacOS/Labelled").path)
+        let note = contents.appendingPathComponent("Resources/note.txt")
+        try Data("hello".utf8).write(to: note)
+        let plist = ["CFBundleIdentifier": "dev.waxen.labelled", "CFBundleExecutable": "Labelled"]
+        try PropertyListSerialization.data(fromPropertyList: plist, format: .xml, options: 0).write(to: contents.appendingPathComponent("Info.plist"))
+        let runner = ReadOnlyCommandRunner()
+        let signed = runner.run("/usr/bin/codesign", arguments: ["--force", "--sign", "-", "--timestamp=none", app.path], timeout: 30)
+        try XCTSkipUnless(signed.status == 0, signed.stderr)
+        // The same mark a Finder label or custom icon leaves behind.
+        _ = runner.run("/usr/bin/xattr", arguments: ["-wx", "com.apple.FinderInfo", String(repeating: "00", count: 9) + "02" + String(repeating: "00", count: 22), app.path], timeout: 30)
+
+        let labelled = DiagnosticPipeline().diagnose(path: app.path)
+        XCTAssertTrue(labelled.findings.contains { $0.id == "signature.finder-info" })
+        XCTAssertFalse(labelled.findings.contains { $0.id == "signature.invalid" })
+        XCTAssertEqual(VerdictBuilder().build(from: labelled).kind, .unsigned, "ad hoc, but not tampered with")
+
+        try Data("changed".utf8).write(to: note)
+        let changed = DiagnosticPipeline().diagnose(path: app.path)
+        XCTAssertTrue(changed.findings.contains { $0.id == "signature.invalid" })
+        XCTAssertEqual(VerdictBuilder().build(from: changed).kind, .tampered)
+    }
+    #endif
+
     func testTrailingSlashAppPathIsStillAnApplicationBundle() throws {
         let app = try makeApp(name: "Slash.app", executable: "Slash")
         let report = DiagnosticPipeline().diagnose(path: app.path + "/")

@@ -28,10 +28,18 @@ provided tools, then prints a short verdict.
 prints the full evidence.
 .PP
 Disk images are mounted read only. Installer packages are expanded into a
-temporary directory. The original target is never modified. waxen does not
-remove quarantine attributes, change Gatekeeper settings, modify TCC
-databases, disable system protections, re sign applications, install
-certificates, or use the network.
+temporary directory. The original target is never modified, opened or
+installed. waxen does not remove quarantine attributes, change Gatekeeper
+settings, modify TCC databases, disable system protections, re sign
+applications, or install certificates.
+.SH NETWORK
+waxen sends nothing itself, but it runs Apple's tools, and those may contact
+Apple.
+.BR stapler (1)
+looks up a notarization ticket by the code hash of the app, and Gatekeeper may
+check whether a certificate was revoked. The file itself is never uploaded.
+Without a connection waxen says that it could not check the ticket, and does
+not call it invalid.
 .SH VERDICTS
 .TP
 .B trusted

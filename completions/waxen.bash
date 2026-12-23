@@ -1,33 +1,37 @@
 # bash completion for waxen
-# source this file from .bashrc or place it in the bash-completion directory
+# Source this file from .bashrc, or put it in the bash-completion directory.
 
 _waxen_complete() {
-    local cur prev
-    cur="${COMP_WORDS[COMP_CWORD]}"
-    prev="${COMP_WORDS[COMP_CWORD - 1]}"
+    local cur="${COMP_WORDS[COMP_CWORD]}" words="" paths=true typed line
+    COMPREPLY=()
 
-    if [[ ${COMP_CWORD} -eq 1 ]]; then
-        if [[ "${cur}" == -* ]]; then
-            COMPREPLY=($(compgen -W "--help -h --version -V" -- "${cur}"))
-        else
-            COMPREPLY=($(compgen -W "diagnose evidence finder" -- "${cur}") $(compgen -f -- "${cur}"))
-        fi
-        return 0
+    if [[ ${COMP_CWORD} -gt 1 && "${COMP_WORDS[1]}" == "finder" ]]; then
+        paths=false
+        [[ ${COMP_CWORD} -eq 2 ]] && words="install uninstall"
+    elif [[ "${cur}" == -* ]]; then
+        paths=false
+        words="--details --share --json --no-color --help"
+        [[ ${COMP_CWORD} -eq 1 ]] && words="${words} --version"
+    elif [[ ${COMP_CWORD} -eq 1 ]]; then
+        words="diagnose evidence finder"
     fi
 
-    if [[ "${COMP_WORDS[1]}" == "finder" ]]; then
-        if [[ ${COMP_CWORD} -eq 2 ]]; then
-            COMPREPLY=($(compgen -W "install uninstall" -- "${cur}"))
-        fi
-        return 0
-    fi
+    while IFS= read -r line; do
+        COMPREPLY+=("${line}")
+    done < <(compgen -W "${words}" -- "${cur}")
+    ${paths} || return 0
 
-    if [[ "${cur}" == -* ]]; then
-        COMPREPLY=($(compgen -W "--details --verbose --share --json --no-color --help -h" -- "${cur}"))
-        return 0
-    fi
-
-    COMPREPLY=($(compgen -f -- "${cur}"))
+    # What was typed may be quoted or escaped. File names are plain, one per
+    # line, so names with spaces stay whole. readline quotes the result.
+    typed="${cur//\\/}"
+    typed="${typed#[\"\']}"
+    while IFS= read -r line; do
+        case "${line}" in
+            *.dmg | *.pkg) COMPREPLY+=("${line}") ;;
+            *) [[ -d "${line/#\~/${HOME}}" ]] && COMPREPLY+=("${line}") ;;
+        esac
+    done < <(compgen -f -- "${typed}")
+    return 0
 }
 
-complete -F _waxen_complete waxen
+complete -o filenames -F _waxen_complete waxen

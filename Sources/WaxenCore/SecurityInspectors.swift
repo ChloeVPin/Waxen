@@ -137,9 +137,12 @@ struct SignatureInspector {
         // A strict failure is authoritative. A successful API call must not
         // mask a failed strict codesign result; the API is a second source of
         // evidence, not an OR-condition that can turn a failure into a pass.
+        let finderInfoOnly = failsOnlyOnFinderInfo(verification, path: path, runner: runner)
         let state: SignatureState
         if unsigned {
             state = .unsigned
+        } else if finderInfoOnly {
+            state = adHoc ? .adHoc : .valid
         } else if framework.valid == false {
             state = .invalid
         } else if verification.launchError == nil && verification.status != 0 {
@@ -150,8 +153,7 @@ struct SignatureInspector {
             state = .unavailable
         }
 
-        let flags = field("flags", from: descriptor)?.lowercased()
-        let hardenedRuntime: Bool? = flags.map { $0.contains("runtime") }
+        let hardenedRuntime = Self.hardenedRuntime(in: descriptor)
         let signature = SignatureInspection(
             state: state,
             identity: field("Authority", from: descriptor),
@@ -255,8 +257,21 @@ struct SignatureInspector {
             ))
         }
 
+        if finderInfoOnly || nested.hasFinderInfo {
+            findings.append(Finding(
+                id: "signature.finder-info",
+                status: .warning,
+                severity: .warning,
+                confidence: .confirmed,
+                title: "Finder left a label on a file inside the app",
+                explanation: "Apple's strict check stops at labels like this, such as a custom icon. The contents still match the signature.",
+                evidenceReferences: ["signature.verification"]
+            ))
+        }
         findings += nestedFindings(nested.inspection, evidence: nested.evidence)
-        if let hardenedRuntime {
+        // Apple only asks for Hardened Runtime when it notarizes, so its absence
+        // says nothing about macOS's own apps or ones from the App Store.
+        if let hardenedRuntime, hardenedRuntime || signature.identity?.hasPrefix("Developer ID") == true {
             findings.append(Finding(
                 id: "signature.hardened-runtime",
                 status: hardenedRuntime ? .passed : .warning,
@@ -264,8 +279,8 @@ struct SignatureInspector {
                 confidence: .high,
                 title: hardenedRuntime ? "Hardened Runtime is enabled" : "Hardened Runtime is not enabled",
                 explanation: hardenedRuntime
-                    ? "The signing flags include the Hardened Runtime option."
-                    : "The signing metadata does not show the Hardened Runtime option.",
+                    ? "The app was signed with Hardened Runtime."
+                    : "The app can still open, but Apple won't notarize it without Hardened Runtime.",
                 evidenceReferences: ["signature.metadata"],
                 suggestedActions: hardenedRuntime ? [] : [SuggestedAction(
                     id: "signature.enable-runtime",
@@ -306,6 +321,18 @@ struct SignatureInspector {
     private func field(_ name: String, from text: String) -> String? {
         text.split(separator: "\n").first { $0.hasPrefix("\(name)=") }
             .map { String($0.dropFirst(name.count + 1)) }
+    }
+
+    /// `codesign` prints the flags inside another line:
+    /// `CodeDirectory v=20500 size=653 flags=0x10000(runtime) hashes=10+7 location=embedded`
+    static func hardenedRuntime(in descriptor: String) -> Bool? {
+        for line in descriptor.split(separator: "\n") where line.hasPrefix("CodeDirectory ") {
+            for word in line.split(separator: " ") where word.hasPrefix("flags=0x") {
+                let digits = word.dropFirst("flags=0x".count).prefix { $0.isHexDigit }
+                return UInt32(digits, radix: 16).map { $0 & 0x10000 != 0 } // kSecCodeSignatureRuntime
+            }
+        }
+        return nil
     }
 
     private func parseEntitlements(_ text: String) -> [String: JSONValue] {
@@ -386,9 +413,21 @@ struct SignatureInspector {
     }
 }
 
+/// `codesign --strict` also refuses Finder labels and custom icons, which
+/// people and installed apps add without touching the signed contents. When
+/// that is the only complaint and the ordinary check passes, nothing changed.
+private func failsOnlyOnFinderInfo(_ strict: CommandResult, path: String, runner: CommandRunning) -> Bool {
+    guard strict.launchError == nil, strict.status != 0,
+          [strict.stderr, strict.stdout].contains(where: { $0.contains("detritus not allowed") })
+    else { return false }
+    let ordinary = runner.run("/usr/bin/codesign", arguments: ["--verify", "--deep", path], timeout: 60)
+    return ordinary.launchError == nil && ordinary.status == 0
+}
+
 private struct NestedCodeResult {
     let inspection: NestedCodeInspection
     let evidence: [Evidence]
+    let hasFinderInfo: Bool
 }
 
 private struct NestedCodeValidator {
@@ -400,6 +439,7 @@ private struct NestedCodeValidator {
         var unsigned: [String] = []
         var unavailable: [String] = []
         var teamRecords: [(path: String, teamID: String)] = []
+        var hasFinderInfo = false
         var evidence: [Evidence] = []
         let checkedPaths = Array(paths.prefix(512))
         let lock = NSLock()
@@ -422,8 +462,9 @@ private struct NestedCodeValidator {
                     timeout: 20
                 )
                 let detail = [result.stderr, result.stdout].filter { !$0.isEmpty }.joined(separator: "\n")
+                let finderInfoOnly = failsOnlyOnFinderInfo(result, path: nestedPath, runner: runner)
                 let metadata: CommandResult?
-                if result.launchError == nil && result.status == 0 {
+                if result.launchError == nil && (result.status == 0 || finderInfoOnly) {
                     metadata = runner.run(
                         "/usr/bin/codesign",
                         arguments: ["-dvv", nestedPath],
@@ -443,6 +484,8 @@ private struct NestedCodeValidator {
                 ))
                 if result.launchError != nil || metadata?.launchError != nil {
                     unavailable.append(nestedPath)
+                } else if finderInfoOnly {
+                    hasFinderInfo = true
                 } else if result.status != 0 {
                     if detail.localizedCaseInsensitiveContains("not signed") ||
                         detail.localizedCaseInsensitiveContains("code object is not signed") {
@@ -472,7 +515,8 @@ private struct NestedCodeValidator {
                 teamIDs: sortedTeams,
                 mismatchedTeamIDPaths: mismatched.sorted()
             ),
-            evidence: evidence.sorted { $0.id < $1.id }
+            evidence: evidence.sorted { $0.id < $1.id },
+            hasFinderInfo: hasFinderInfo
         )
     }
 
@@ -608,6 +652,9 @@ struct NotarizationInspector {
         let status: StapleStatus
         if result.launchError != nil {
             status = .unavailable
+        } else if result.status == 68 {
+            // EX_NOHOST: Apple's ticket service gave no usable answer, as when offline.
+            status = .inconclusive
         } else if result.status == 0 {
             status = .valid
         } else if detail.localizedCaseInsensitiveContains("no ticket") ||
@@ -627,9 +674,9 @@ struct NotarizationInspector {
             severity: status == .invalid || status == .unavailable ? .error : .warning,
             confidence: status == .unavailable || status == .inconclusive ? .low : .high,
             title: status == .valid ? "Stapled notarization ticket is valid" : status == .absent ? "No stapled notarization ticket found" : status == .unavailable ? "Notarization inspection unavailable" : status == .inconclusive ? "Notarization result is inconclusive" : "Stapled notarization ticket is invalid",
-            explanation: detail.isEmpty ? "stapler returned no details." : detail,
+            explanation: Self.explanation(status),
             evidenceReferences: ["notarization.staple"],
-            suggestedActions: status == .valid ? [] : [SuggestedAction(
+            suggestedActions: status == .valid || status == .inconclusive ? [] : [SuggestedAction(
                 id: "notarization.staple",
                 title: "Staple the notarization ticket",
                 detail: "After notarization succeeds, staple the exact distributed app artifact and validate it again."
@@ -644,6 +691,16 @@ struct NotarizationInspector {
             [Finding(id: "notarization.unavailable", status: .unavailable, severity: .error, confidence: .low, title: "Notarization inspection unavailable", explanation: "This build is running outside macOS.", evidenceReferences: ["notarization.unavailable"])]
         )
         #endif
+    }
+
+    private static func explanation(_ status: StapleStatus) -> String {
+        switch status {
+        case .valid: return "Proof that Apple checked the app travels with it."
+        case .absent: return "No proof from Apple travels with the app. macOS can still ask Apple when it opens."
+        case .invalid: return "The proof attached to the app isn't valid for it."
+        case .inconclusive: return "A ticket can only be checked with Apple over the internet, and that didn't work."
+        case .unavailable: return "The stapler tool couldn't run. It comes with the Xcode Command Line Tools."
+        }
     }
 }
 
