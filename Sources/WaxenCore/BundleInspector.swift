@@ -197,7 +197,49 @@ public final class BundleInspector {
             )
         }
 
-        return inspectApplicationBundle(at: resolvedURL ?? inputURL, target: target)
+        let appURL = resolvedURL ?? inputURL
+        if isMobileApp(appURL) {
+            return mobileAppReport(at: appURL, target: target)
+        }
+        return inspectApplicationBundle(at: appURL, target: target)
+    }
+
+    /// iPhone and iPad apps on a Mac have a Wrapper folder where Mac apps have Contents.
+    private func isMobileApp(_ url: URL) -> Bool {
+        !fileManager.fileExists(atPath: url.appendingPathComponent("Contents").path) &&
+            fileManager.fileExists(atPath: url.appendingPathComponent("Wrapper").path)
+    }
+
+    private func mobileAppReport(at url: URL, target: TargetInspection) -> DiagnosticReport {
+        let evidence = Evidence(
+            id: "target.mobile-app",
+            kind: .filesystem,
+            source: url.path,
+            detail: "The app has a Wrapper folder and no Contents folder, as iPhone and iPad apps do."
+        )
+        let finding = Finding(
+            id: "target.mobile-app",
+            status: .unavailable,
+            severity: .information,
+            confidence: .confirmed,
+            title: "This is an iPhone or iPad app",
+            explanation: "macOS checks these in its own way, and waxen can't repeat that.",
+            evidenceReferences: [evidence.id]
+        )
+        return DiagnosticReport(
+            target: target,
+            inspectionStatus: .invalidTarget,
+            launchStatus: .inconclusive,
+            bundle: nil,
+            findings: [finding],
+            diagnosis: Diagnosis(
+                classification: .unavailableEvidence,
+                primaryFindingID: finding.id,
+                summary: finding.explanation,
+                confidence: .confirmed
+            ),
+            evidence: [evidence]
+        )
     }
 
     private func inspectApplicationBundle(at bundleURL: URL, target: TargetInspection) -> DiagnosticReport {
@@ -581,6 +623,16 @@ public final class BundleInspector {
                             detail: "Make the executable readable without changing system security settings."
                         )]
                     ))
+                } else if isScript(executableURL) {
+                    findings.append(Finding(
+                        id: "macho.script",
+                        status: .passed,
+                        severity: .information,
+                        confidence: .confirmed,
+                        title: "The program is a script",
+                        explanation: "macOS starts apps like this too. waxen didn't read the script.",
+                        evidenceReferences: ["macho.inspection"]
+                    ))
                 } else if macho.isMalformed {
                     findings.append(Finding(
                         id: "macho.malformed",
@@ -709,6 +761,12 @@ public final class BundleInspector {
             diagnosis: composed.diagnosis,
             evidence: evidence
         )
+    }
+
+    private func isScript(_ url: URL) -> Bool {
+        guard let handle = try? FileHandle(forReadingFrom: url) else { return false }
+        defer { try? handle.close() }
+        return (try? handle.read(upToCount: 2)) == Data("#!".utf8)
     }
 
     private func inspectContainer(at containerURL: URL, target: TargetInspection, kind: ArtifactKind) -> DiagnosticReport {

@@ -44,7 +44,7 @@ struct DetailSections {
         facts.append(("Identifier", bundle.bundleIdentifier ?? "None"))
         facts.append(("Program", bundle.executableName.map { $0 + (bundle.executableExists ? "" : " (missing)") } ?? "None"))
         if let macho = bundle.macho {
-            facts.append(("Built for", macho.architectures.isEmpty ? "Not a Mac program" : macho.architectures.map(Self.architecture).joined(separator: ", ")))
+            facts.append(("Built for", macho.architectures.isEmpty ? (report.findings.contains { $0.id == "macho.script" } ? "Any Mac (it's a script)" : "Not a Mac program") : macho.architectures.map(Self.architecture).joined(separator: ", ")))
             if let minimum = macho.minimumOSVersion { facts.append(("Needs", "macOS \(Self.version(minimum)) or newer")) }
         }
         guard let security = bundle.security else { return facts }

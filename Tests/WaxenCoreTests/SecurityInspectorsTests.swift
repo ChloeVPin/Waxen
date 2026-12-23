@@ -61,6 +61,17 @@ final class SecurityInspectorsTests: XCTestCase {
         XCTAssertEqual(result.2.first?.status, .inconclusive)
     }
 
+    func testQuarantineWithoutAnEventIDIsFine() {
+        for raw in ["01c3;69088f10;Safari;", "0083;69088f10;Safari"] {
+            let runner = StubCommandRunner(results: [
+                "/usr/bin/xattr -p com.apple.quarantine /tmp/example.app": CommandResult(status: 0, stdout: raw + "\n", stderr: "", launchError: nil)
+            ])
+            let result = QuarantineInspector(runner: runner).inspect(path: "/tmp/example.app")
+            XCTAssertEqual(result.2.first?.id, "quarantine.present", raw)
+            XCTAssertEqual(result.0.downloadedAt, "2025-11-03T11:16:32Z", raw)
+        }
+    }
+
     func testGatekeeperEmptyFailureIsInconclusiveNotRejected() {
         let runner = StubCommandRunner(results: [
             "/usr/sbin/spctl --assess --type execute --verbose=4 --ignore-cache /tmp/example.app": CommandResult(status: 1, stdout: "", stderr: "", launchError: nil)

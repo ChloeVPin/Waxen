@@ -131,6 +131,16 @@ public struct VerdictBuilder {
                     findingID: "container.no-app"
                 )
             }
+            if report.findings.contains(where: { $0.id == "target.mobile-app" }) {
+                return Verdict(
+                    kind: .unknown,
+                    appName: name,
+                    headline: "This is an iPhone or iPad app.",
+                    explanation: "macOS checks apps like \(name) in its own way, and waxen can't repeat that.",
+                    userStep: "If it won't open, delete it and get it from the App Store again.",
+                    findingID: "target.mobile-app"
+                )
+            }
             if report.target.kind == .diskImage {
                 return Verdict(
                     kind: .unknown,

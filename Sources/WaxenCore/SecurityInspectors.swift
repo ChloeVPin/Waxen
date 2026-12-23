@@ -824,7 +824,10 @@ struct QuarantineInspector {
         let timestamp = parts.dropFirst().first.flatMap { UInt64($0, radix: 16) }.map { Date(timeIntervalSince1970: TimeInterval($0)) }
         let agent = parts.count > 2 ? parts[2] : nil
         let eventIdentifier = parts.count > 3 ? parts[3] : nil
-        let wellFormed = parts.count == 4 && flags != nil && timestamp != nil && agent != nil && eventIdentifier != nil && UUID(uuidString: eventIdentifier ?? "") != nil
+        // Some apps leave the event ID empty. The rest still says when and by what.
+        let event = eventIdentifier ?? ""
+        let wellFormed = (3...4).contains(parts.count) && flags != nil && timestamp != nil &&
+            (event.isEmpty || UUID(uuidString: event) != nil)
         let inspection = QuarantineInspection(present: true, flags: flags, timestamp: timestamp, agent: agent, eventIdentifier: eventIdentifier, rawValue: raw)
         let evidence = Evidence(id: "quarantine.present", kind: .quarantine, source: path, detail: "com.apple.quarantine = \(raw)")
         if !wellFormed {

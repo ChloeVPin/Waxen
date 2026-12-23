@@ -220,6 +220,29 @@ final class BundleInspectorTests: XCTestCase {
         XCTAssertEqual(report.exitCode, .blocked)
     }
 
+    func testAppsThatStartFromAScriptAreNotBroken() throws {
+        let app = try makeApp(
+            name: "Script.app",
+            plist: ["CFBundleIdentifier": "dev.waxen.script", "CFBundleExecutable": "Script"],
+            executable: "Script"
+        )
+        try Data("#!/bin/sh\nexit 0\n".utf8).write(to: app.appendingPathComponent("Contents/MacOS/Script"))
+        let report = BundleInspector(performSecurityChecks: false).inspect(pathString: app.path)
+        XCTAssertEqual(report.findings.map(\.id), ["macho.script"])
+        XCTAssertNotEqual(report.launchStatus, .blocked)
+    }
+
+    func testMobileAppsAreNotBroken() throws {
+        let app = try makeEmptyApp(name: "Mobile.app")
+        try FileManager.default.moveItem(at: app.appendingPathComponent("Contents"), to: app.appendingPathComponent("Wrapper"))
+        let report = BundleInspector().inspect(pathString: app.path)
+        XCTAssertEqual(report.findings.map(\.id), ["target.mobile-app"])
+        XCTAssertEqual(report.exitCode, .dataError)
+        let verdict = VerdictBuilder().build(from: report)
+        XCTAssertEqual(verdict.kind, .unknown)
+        XCTAssertEqual(verdict.headline, "This is an iPhone or iPad app.")
+    }
+
     private func makeEmptyApp(name: String) throws -> URL {
         let root = FileManager.default.temporaryDirectory
             .appendingPathComponent("waxen-\(UUID().uuidString)", isDirectory: true)

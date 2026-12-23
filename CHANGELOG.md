@@ -19,17 +19,19 @@ All notable changes to waxen are documented here.
 5. A disk image without an app is `unknown` instead of `broken`, and one that macOS can't open says so
 6. The GitHub Action runs the checks once instead of twice
 7. The Homebrew formula lives in this repository and also supports `brew install --HEAD`
-8. The man page and completions moved to `share/`, the JSON schema to `docs/`, and twelve documents became five
+8. The man page and completions moved to `share/`, the JSON schema to `docs/`, and the docs are five short pages
 
 ### Fixed
 
 1. A Finder label or custom icon on a file inside an app no longer gets "Don't open this app"
-2. Hardened Runtime is read correctly. It always said "unavailable"
-3. Without internet, a notarization ticket counts as not checked instead of not valid
-4. Apps inside installers made of several packages are found
-5. The man page says that Apple's tools may use the network
-6. Bash completion keeps names with spaces whole
-7. Control characters in a file name are shown as a mark instead of reaching the terminal
+2. Apps that start from a script, and iPhone and iPad apps, are no longer called broken
+3. A download mark without an event ID is read like any other
+4. Hardened Runtime is read correctly. It always said "unavailable"
+5. Without internet, a notarization ticket counts as not checked instead of not valid
+6. Apps inside installers made of several packages are found
+7. The man page says that Apple's tools may use the network
+8. Bash completion keeps names with spaces whole
+9. Control characters in a file name are shown as a mark instead of reaching the terminal
 
 ## 0.3.0
 

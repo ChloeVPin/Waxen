@@ -48,4 +48,4 @@ Advice only names steps Apple supports, such as Open Anyway. It never suggests r
 
 ## Not covered
 
-System logs, privacy permissions (TCC), the sandbox, App Translocation, ZIP archives, and why Apple refused to notarize something.
+System logs, privacy permissions (TCC), the sandbox, App Translocation, ZIP archives, iPhone and iPad apps, and why Apple refused to notarize something.
