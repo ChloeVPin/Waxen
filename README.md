@@ -20,8 +20,8 @@ $ waxen "Moss Notes.dmg"
   → Only open it if you trust where you got it. Try opening it once, then go
     to System Settings → Privacy & Security and click Open Anyway.
 
-  If you made this app: Sign with Developer ID. Sign the completed app with
-  a Developer ID Application identity before notarization.
+  If you made this app: Sign with Developer ID. Use a Developer ID
+  Application certificate on the finished app, then notarize it.
 
   More: waxen 'Moss Notes.dmg' --details
 ```

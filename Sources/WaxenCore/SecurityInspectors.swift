@@ -212,7 +212,7 @@ struct SignatureInspector {
                 suggestedActions: [SuggestedAction(
                     id: "signature.developer-id",
                     title: "Sign with Developer ID",
-                    detail: "Sign the completed app with a Developer ID Application identity before notarization."
+                    detail: "Use a Developer ID Application certificate on the finished app, then notarize it."
                 )]
             ))
         case .unsigned:
@@ -678,8 +678,8 @@ struct NotarizationInspector {
             evidenceReferences: ["notarization.staple"],
             suggestedActions: status == .valid || status == .inconclusive ? [] : [SuggestedAction(
                 id: "notarization.staple",
-                title: "Staple the notarization ticket",
-                detail: "After notarization succeeds, staple the exact distributed app artifact and validate it again."
+                title: "Notarize the app and staple the ticket",
+                detail: "Do it to the exact copy you hand out, then validate it again."
             )]
         )
         return (inspection, [Evidence(id: "notarization.staple", kind: .notarization, source: path, detail: detail)], [finding])
@@ -752,7 +752,7 @@ struct GatekeeperInspector {
             evidenceReferences: [id],
             suggestedActions: status == .accepted ? [] : [SuggestedAction(
                 id: "gatekeeper.inspect-signature",
-                title: "Fix the signature or notarization first",
+                title: "Start with the signature and notarization",
                 detail: "Gatekeeper follows from those. Turning it off only hides the problem."
             )]
         )

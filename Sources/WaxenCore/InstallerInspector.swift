@@ -130,12 +130,12 @@ struct InstallerInspector {
         }
         let sign = SuggestedAction(
             id: "installer.sign",
-            title: "Sign the installer",
+            title: "Sign it",
             detail: "Use a Developer ID Installer certificate with productsign, then notarize the package and staple the ticket."
         )
         let rebuild = SuggestedAction(
             id: "installer.rebuild",
-            title: "Build the installer again",
+            title: "Build it again",
             detail: "Sign the finished package last, and compare the upload with the file you built."
         )
         switch signature {
@@ -153,7 +153,7 @@ struct InstallerInspector {
                         "The package was signed with a certificate that is no longer valid.",
                         fix: SuggestedAction(
                             id: "installer.sign-again",
-                            title: "Sign the installer again",
+                            title: "Sign it again",
                             detail: "Use a current certificate and a trusted timestamp, so the signature outlives the certificate."
                         ))
         case .revoked:

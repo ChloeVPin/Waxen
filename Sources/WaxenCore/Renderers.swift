@@ -100,8 +100,11 @@ public struct ReportRenderer {
         // Problems first. A check that passed needs no more than its name.
         var shownFixes = Set([shownFix].compactMap { $0 })
         let order: [FindingStatus] = [.failed, .warning, .unavailable, .inconclusive, .skipped, .passed]
+        // The mark is on the disk image or installer. That the app inside has none would read as a contradiction.
+        let marked = report.findings.contains { $0.id == "container.quarantine" }
+        let findings = report.findings.filter { !(marked && $0.id == "quarantine.absent") }
         for status in order {
-            for finding in report.findings where finding.status == status {
+            for finding in findings where finding.status == status {
                 page.item(page.style.glyph(status), finding.title)
                 guard status != .passed else { continue }
                 page.paragraph(AppleOutput.withoutTemporaryPaths(finding.explanation, in: report), depth: 2)
