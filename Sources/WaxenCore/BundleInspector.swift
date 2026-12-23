@@ -230,7 +230,19 @@ public final class BundleInspector {
             target: target,
             inspectionStatus: .invalidTarget,
             launchStatus: .inconclusive,
-            bundle: nil,
+            // The report has always held these for such apps, all "not found".
+            bundle: BundleInspection(
+                bundlePath: url.path,
+                infoPlistPath: url.appendingPathComponent("Contents/Info.plist").path,
+                infoPlistReadable: false,
+                infoPlistValid: false,
+                bundleIdentifier: nil,
+                executableName: nil,
+                executablePath: nil,
+                executableExists: false,
+                executableIsRegularFile: false,
+                executableReadable: false
+            ),
             findings: [finding],
             diagnosis: Diagnosis(
                 classification: .unavailableEvidence,

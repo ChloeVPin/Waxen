@@ -237,6 +237,7 @@ final class BundleInspectorTests: XCTestCase {
         try FileManager.default.moveItem(at: app.appendingPathComponent("Contents"), to: app.appendingPathComponent("Wrapper"))
         let report = BundleInspector().inspect(pathString: app.path)
         XCTAssertEqual(report.findings.map(\.id), ["target.mobile-app"])
+        XCTAssertEqual(report.bundle?.executableExists, false, "the field was there in schema 1.0")
         XCTAssertEqual(report.exitCode, .dataError)
         let verdict = VerdictBuilder().build(from: report)
         XCTAssertEqual(verdict.kind, .unknown)

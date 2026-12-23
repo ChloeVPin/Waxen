@@ -12,7 +12,8 @@ struct DetailSections {
 
     func all(verdict: Verdict?) -> [Section] {
         var sections = [file]
-        if let bundle = report.bundle {
+        let mobile = report.findings.contains { $0.id == "target.mobile-app" }
+        if let bundle = report.bundle, !mobile {
             sections.append(Section(title: report.container == nil ? "App" : "App inside", facts: app(bundle)))
         }
         sections.append(Section(title: "This check", facts: check(verdict)))

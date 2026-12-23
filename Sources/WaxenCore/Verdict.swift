@@ -119,6 +119,15 @@ public struct VerdictBuilder {
                 explanation: "waxen couldn't find \(name). Check the spelling, or drag the file into the terminal to paste its path.",
                 findingID: "target.missing"
             )
+        case .invalidTarget where report.findings.contains { $0.id == "target.mobile-app" }:
+            return Verdict(
+                kind: .unknown,
+                appName: name,
+                headline: "This is an iPhone or iPad app.",
+                explanation: "macOS checks apps like \(name) in its own way, and waxen can't repeat that.",
+                userStep: "If it won't open, delete it and get it from the App Store again.",
+                findingID: "target.mobile-app"
+            )
         case .invalidTarget where report.bundle == nil:
             if report.findings.contains(where: { $0.id == "container.no-app" }) {
                 return Verdict(
@@ -129,16 +138,6 @@ public struct VerdictBuilder {
                     facts: facts,
                     userStep: "If it holds an installer (.pkg), open the disk image and check that file instead.",
                     findingID: "container.no-app"
-                )
-            }
-            if report.findings.contains(where: { $0.id == "target.mobile-app" }) {
-                return Verdict(
-                    kind: .unknown,
-                    appName: name,
-                    headline: "This is an iPhone or iPad app.",
-                    explanation: "macOS checks apps like \(name) in its own way, and waxen can't repeat that.",
-                    userStep: "If it won't open, delete it and get it from the App Store again.",
-                    findingID: "target.mobile-app"
                 )
             }
             if report.target.kind == .diskImage {
