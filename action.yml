@@ -1,5 +1,5 @@
 name: waxen
-description: Diagnose why macOS would block an app, disk image, or installer package
+description: Find out why macOS won't open an app, disk image or installer
 author: ChloeVPin
 branding:
   icon: search
@@ -7,7 +7,7 @@ branding:
 
 inputs:
   path:
-    description: Path to a .app bundle, .dmg, or .pkg
+    description: Path to an .app, .dmg or .pkg
     required: true
   binary:
     description: Path to a waxen executable. When empty, use PATH or build from the action source.
@@ -57,4 +57,4 @@ runs:
         WAXEN_FAIL_ON_BLOCKER: ${{ inputs.fail-on-blocker }}
         WAXEN_FAIL_ON_ERROR: ${{ inputs.fail-on-error }}
         WAXEN_INSTALL: "true"
-      run: bash "${{ github.action_path }}/action/diagnose.sh"
+      run: bash "${{ github.action_path }}/scripts/action.sh"

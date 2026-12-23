@@ -4,7 +4,7 @@
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$0")/.." && pwd)
-SCRIPT="$ROOT/action/diagnose.sh"
+SCRIPT="$ROOT/scripts/action.sh"
 WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/waxen-action-XXXXXX")
 trap 'rm -rf "$WORKDIR"' EXIT
 

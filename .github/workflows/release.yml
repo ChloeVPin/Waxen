@@ -23,16 +23,16 @@ jobs:
       - name: Validate schema and emitted fixture reports
         shell: bash
         run: |
-          python3 -m json.tool Schemas/diagnosis-v1.json >/dev/null
-          bash Scripts/make-fixtures.sh /tmp/waxen-fixtures >/dev/null
+          python3 -m json.tool docs/diagnosis-v1.json >/dev/null
+          bash scripts/make-fixtures.sh /tmp/waxen-fixtures >/dev/null
           set +e
           .build/release/waxen diagnose /tmp/waxen-fixtures/Valid.app --json >/tmp/waxen-valid.json
           status=$?
           set -e
           test "$status" -eq 1
-          python3 Scripts/validate-report.py /tmp/waxen-valid.json
+          python3 scripts/validate-report.py /tmp/waxen-valid.json
       - name: Real macOS integration fixtures
-        run: bash Scripts/integration-macos.sh /tmp/waxen-real-integration
+        run: bash scripts/integration-macos.sh /tmp/waxen-real-integration
 
   signed-release:
     name: Developer ID signed and notarized release
@@ -64,7 +64,7 @@ jobs:
             fi
           done
       - name: Build signed and notarized artifacts
-        run: bash Scripts/release-signed.sh "$RUNNER_TEMP/release-artifacts"
+        run: bash scripts/release-signed.sh "$RUNNER_TEMP/release-artifacts"
       - name: Upload release artifacts
         uses: actions/upload-artifact@v4
         with:
@@ -110,9 +110,9 @@ jobs:
         with:
           name: Waxen ${{ github.ref_name }}
           body: |
-            Waxen explains why macOS won't open an app, disk image, or installer.
+            Find out why macOS won't open an app, disk image or installer.
 
             This release contains source code, not a Developer ID signed or notarized binary.
             Build with Swift 5.9 or newer on macOS 13 or newer, or install with Homebrew (see the README).
-            See CHANGELOG.md for the plain-language verdicts, Finder Quick Action, and new Waxen identity.
+            What changed: https://github.com/ChloeVPin/Waxen/blob/${{ github.ref_name }}/CHANGELOG.md
           files: release/*

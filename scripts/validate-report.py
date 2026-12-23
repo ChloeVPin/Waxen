@@ -93,7 +93,7 @@ def main() -> int:
         print(f"usage: {Path(sys.argv[0]).name} REPORT.json [SCHEMA.json]", file=sys.stderr)
         return 64
     report_path = Path(sys.argv[1])
-    schema_path = Path(sys.argv[2]) if len(sys.argv) == 3 else Path("Schemas/diagnosis-v1.json")
+    schema_path = Path(sys.argv[2]) if len(sys.argv) == 3 else Path(__file__).resolve().parent.parent / "docs/diagnosis-v1.json"
     try:
         report = json.loads(report_path.read_text())
         schema = json.loads(schema_path.read_text())

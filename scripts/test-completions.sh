@@ -6,7 +6,7 @@ ROOT=$(cd "$(dirname "$0")/.." && pwd)
 WORKDIR=$(mktemp -d "${TMPDIR:-/tmp}/waxen-completions-XXXXXX")
 trap 'rm -rf "$WORKDIR"' EXIT
 
-source "$ROOT/completions/waxen.bash"
+source "$ROOT/share/completions/waxen.bash"
 cd "$WORKDIR"
 mkdir "My App.app" "Star *.app"
 touch "My App.dmg" "My Notes.txt" "Other.pkg"

@@ -35,7 +35,7 @@ body:
     attributes:
       label: waxen version
       description: Output of `waxen --version`.
-      placeholder: waxen 0.3.0
+      placeholder: waxen 0.4.0
     validations:
       required: true
   - type: textarea

@@ -767,7 +767,7 @@ public final class BundleInspector {
                 findings: containerFindings,
                 securityInspection: nil,
                 permissionLimited: false,
-                extraLimitations: [containerLimitation(kind: kind)]
+                extraLimitations: container.available ? [containerLimitation(kind: kind)] : []
             )
             return DiagnosticReport(
                 target: target,
@@ -816,7 +816,8 @@ public final class BundleInspector {
             findings: findings,
             installer: installer,
             permissionLimited: nested?.inspectionStatus == .permissionLimited,
-            limitations: (nested?.diagnosis.limitations ?? []) + [containerLimitation(kind: .installerPackage)]
+            limitations: (nested?.diagnosis.limitations ?? [])
+                + (container.available ? [containerLimitation(kind: .installerPackage)] : [])
         )
         return DiagnosticReport(
             target: TargetInspection(

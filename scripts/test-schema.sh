@@ -9,7 +9,7 @@ mkdir -p "$OUTPUT_DIR"
 "$ROOT/.build/release/waxen" diagnose "$OUTPUT_DIR/Missing.app" --json > "$OUTPUT_DIR/valid.json" || status=$?
 status=${status:-0}
 test "$status" -eq 66
-python3 "$ROOT/Scripts/validate-report.py" "$OUTPUT_DIR/valid.json"
+python3 "$ROOT/scripts/validate-report.py" "$OUTPUT_DIR/valid.json"
 
 python3 - "$OUTPUT_DIR/valid.json" "$OUTPUT_DIR/invalid.json" <<'PY'
 import json
@@ -20,7 +20,7 @@ report["unexpected"] = True
 json.dump(report, open(destination, "w"))
 PY
 
-if python3 "$ROOT/Scripts/validate-report.py" "$OUTPUT_DIR/invalid.json" >/dev/null 2>&1; then
+if python3 "$ROOT/scripts/validate-report.py" "$OUTPUT_DIR/invalid.json" >/dev/null 2>&1; then
   echo "invalid report unexpectedly passed schema validation" >&2
   exit 1
 fi

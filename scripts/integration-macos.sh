@@ -52,7 +52,7 @@ run_report() {
   "$WAXEN" diagnose "$app" --json > "$output"
   local status=$?
   set -e
-  python3 "$ROOT/Scripts/validate-report.py" "$output" >/dev/null
+  python3 "$ROOT/scripts/validate-report.py" "$output" >/dev/null
   echo "$status"
 }
 
@@ -157,6 +157,8 @@ if pkg_status != "skip":
     assert pkg["container"]["available"] is True
     assert any(item["id"] == "container.app-found" for item in pkg["findings"])
     assert any(item["id"] == "signature.ad-hoc" for item in pkg["findings"])
+    assert pkg["installer"]["signature"] == "unsigned", pkg["installer"]
+    assert pkg["verdict"]["kind"] == "unsigned", pkg["verdict"]
     print("pkg", pkg["inspectionStatus"], pkg["launchStatus"], [item["id"] for item in pkg["findings"]])
 print("real macOS integration assertions passed")
 for label, report in (("adhoc", adhoc), ("modified", modified), ("nested", nested)):

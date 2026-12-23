@@ -2,13 +2,34 @@
 
 All notable changes to waxen are documented here.
 
-## Unreleased
+## 0.4.0
+
+### Added
+
+1. Installers are judged themselves: who signed the package, whether it changed since, and whether Gatekeeper would open it. Damaged, cut short, unsigned, expired and revoked ones each get their own answer
+2. JSON schema 1.1, which only adds fields: `verdict`, `installer`, `container.quarantine`, and `quarantine.downloadedAt` as an ISO 8601 date. Fields that were free text now list their values
+3. A "Checking MyApp.app…" line in the terminal while Apple's tools work
 
 ### Changed
 
-1. The Homebrew tap now lives in this repository as `Formula/waxen.rb`, so there is one repository to install from and maintain
-2. The formula installs the stable v0.3.0 release source archive, supports `brew install --HEAD`, and is covered by the release checklist
-3. README, release notes, issue templates, and repository metadata were refreshed
+1. `--details` opens with the same answer as the default, then the checks with their fixes, the facts in words, and what Apple's tools said, last and word for word
+2. Output fits the terminal's width, up to 76 columns
+3. `--verbose` is now the same as `--details`
+4. An installer without an app is normal. A signed one exits with `0` instead of `65`. An unsigned or damaged one exits with `1`
+5. A disk image without an app is `unknown` instead of `broken`, and one that macOS can't open says so
+6. The GitHub Action runs the checks once instead of twice
+7. The Homebrew formula lives in this repository and also supports `brew install --HEAD`
+8. The man page and completions moved to `share/`, the JSON schema to `docs/`, and twelve documents became five
+
+### Fixed
+
+1. A Finder label or custom icon on a file inside an app no longer gets "Don't open this app"
+2. Hardened Runtime is read correctly. It always said "unavailable"
+3. Without internet, a notarization ticket counts as not checked instead of not valid
+4. Apps inside installers made of several packages are found
+5. The man page says that Apple's tools may use the network
+6. Bash completion keeps names with spaces whole
+7. Control characters in a file name are shown as a mark instead of reaching the terminal
 
 ## 0.3.0
 

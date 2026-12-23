@@ -54,7 +54,7 @@ final class SchemaValidationTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: temporary) }
 
         let script = repositoryRoot()
-            .appendingPathComponent("Scripts/validate-report.py")
+            .appendingPathComponent("scripts/validate-report.py")
         guard FileManager.default.fileExists(atPath: script.path) else {
             throw XCTSkip("repository validator is only available from the package root")
         }

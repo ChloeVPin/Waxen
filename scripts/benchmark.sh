@@ -1,4 +1,6 @@
 #!/bin/sh
+# Times waxen on made-up apps, and on any real ones you name:
+#   scripts/benchmark.sh /tmp/waxen-benchmark [App.app ...]
 set -eu
 
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
@@ -12,9 +14,10 @@ fi
 
 rm -rf "$OUTPUT_DIR"
 mkdir -p "$OUTPUT_DIR"
-sh "$ROOT/Scripts/make-fixtures.sh" "$OUTPUT_DIR/base" >/dev/null
+sh "$ROOT/scripts/make-fixtures.sh" "$OUTPUT_DIR/base" >/dev/null
 
-ROOT_PATH="$ROOT" BINARY_PATH="$BINARY" OUTPUT_PATH="$OUTPUT_DIR" python3 - <<'PY'
+[ $# -eq 0 ] || shift
+BINARY_PATH="$BINARY" OUTPUT_PATH="$OUTPUT_DIR" python3 - "$@" <<'PY'
 import json
 import os
 import pathlib
@@ -65,15 +68,8 @@ for resource_count in (0, 5000):
             "exit_code": process.returncode,
         })
 
-real_targets = [
-    "/Applications/Google Chrome.app",
-    "/Applications/Cursor.app",
-    "/Applications/Freebuff.app",
-    "/Applications/Notion.app",
-]
-for target in real_targets:
-    if not pathlib.Path(target).exists():
-        continue
+# Real apps, given by path after the output folder. One run each.
+for target in sys.argv[1:]:
     started = time.perf_counter()
     process = subprocess.run(
         [binary, "diagnose", target, "--json"],
@@ -86,7 +82,6 @@ for target in real_targets:
     nested = (security.get("signature") or {}).get("nested") or {}
     rows.append({
         "target": target,
-        "median_ms": round(elapsed, 1),
         "observed_ms": round(elapsed, 1),
         "exit_code": process.returncode,
         "launch_status": report.get("launchStatus"),

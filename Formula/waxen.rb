@@ -1,20 +1,24 @@
 class Waxen < Formula
-  desc "Explain why macOS won't open an app, disk image, or installer"
-  homepage "https://github.com/ChloeVPin/waxen"
-  url "https://github.com/ChloeVPin/waxen/releases/download/v0.3.0/waxen-0.3.0-source.tar.gz"
+  desc "Find out why macOS won't open an app, disk image or installer"
+  homepage "https://github.com/ChloeVPin/Waxen"
+  url "https://github.com/ChloeVPin/Waxen/releases/download/v0.3.0/waxen-0.3.0-source.tar.gz"
   sha256 "9e29ddc4f620b869281a0aa630d49132663269dfec3c8ee446cfd9c47a85515c"
   license "MIT"
-  head "https://github.com/ChloeVPin/waxen.git", branch: "main"
+  head "https://github.com/ChloeVPin/Waxen.git", branch: "main"
 
   depends_on macos: :ventura
 
   def install
     system "swift", "build", "--disable-sandbox", "-c", "release"
     bin.install ".build/release/waxen"
-    bash_completion.install "completions/waxen.bash" => "waxen"
-    zsh_completion.install "completions/_waxen"
-    fish_completion.install "completions/waxen.fish"
-    man1.install "man/waxen.1"
+
+    # 0.3.0 keeps these two folders at the top. 0.4.0 and main keep them in share.
+    extras = buildpath/"share"
+    extras = buildpath unless extras.directory?
+    bash_completion.install extras/"completions/waxen.bash" => "waxen"
+    zsh_completion.install extras/"completions/_waxen"
+    fish_completion.install extras/"completions/waxen.fish"
+    man1.install extras/"man/waxen.1"
   end
 
   def caveats

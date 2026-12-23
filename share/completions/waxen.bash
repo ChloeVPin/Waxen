@@ -1,4 +1,4 @@
-# bash completion for waxen
+# bash completion for waxen: find out why macOS won't open an app, disk image or installer
 # Source this file from .bashrc, or put it in the bash-completion directory.
 
 _waxen_complete() {

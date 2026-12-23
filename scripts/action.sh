@@ -83,9 +83,9 @@ verdict=""
 summary=""
 if [ "$json" = "true" ]; then
   if [ -s "$report_path" ] && command -v python3 >/dev/null 2>&1; then
-    launch_status="$(python3 "$root/action/report.py" launch-status "$report_path")"
-    verdict="$(python3 "$root/action/report.py" verdict "$report_path")"
-    summary="$(python3 "$root/action/report.py" summary "$report_path")"
+    launch_status="$(python3 "$root/scripts/action-report.py" launch-status "$report_path")"
+    verdict="$(python3 "$root/scripts/action-report.py" verdict "$report_path")"
+    summary="$(python3 "$root/scripts/action-report.py" summary "$report_path")"
   fi
 else
   verdict="$(sed -n 's/^  Verdict  *\([a-z][a-z]*\).*/\1/p' "$report_path" | head -n 1)"

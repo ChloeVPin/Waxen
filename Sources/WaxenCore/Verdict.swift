@@ -232,7 +232,7 @@ public struct VerdictBuilder {
                 ? "\(name) has a placeholder signature with no developer name on it, so macOS can't tell who made it."
                 : "\(name) has no signature at all, so macOS can't tell who made it or check that nothing changed."
             if quarantined {
-                explanation += " macOS calls unsigned downloads \"damaged\". Open-source and hobby apps are often unsigned. A missing signature says nothing about whether the app is safe."
+                explanation += " macOS may call a download like this \"damaged\". Open-source and hobby apps are often unsigned. A missing signature says nothing about whether the app is safe."
             } else {
                 explanation += " Open-source and hobby apps are often unsigned. A missing signature says nothing about whether the app is safe."
             }
