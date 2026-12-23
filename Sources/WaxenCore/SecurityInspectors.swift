@@ -206,8 +206,8 @@ struct SignatureInspector {
                 status: .warning,
                 severity: .warning,
                 confidence: .confirmed,
-                title: "Application uses an ad hoc signature",
-                explanation: "The app is signed without a Developer ID identity. It may launch locally, but it is not suitable for normal outside-the-App-Store distribution and may be rejected by Gatekeeper.",
+                title: "Signed with a placeholder",
+                explanation: "An ad hoc signature shows that nothing changed, but has no name on it. macOS stops downloads signed like this.",
                 evidenceReferences: ["signature.metadata"],
                 suggestedActions: [SuggestedAction(
                     id: "signature.developer-id",
@@ -808,7 +808,7 @@ struct QuarantineInspector {
                 return (
                     QuarantineInspection(present: false),
                     [Evidence(id: "quarantine.absent", kind: .quarantine, source: path, detail: "No com.apple.quarantine extended attribute was found.")],
-                    [Finding(id: "quarantine.absent", status: .passed, severity: .information, confidence: .high, title: "Quarantine metadata is absent", explanation: "The target does not currently expose com.apple.quarantine.", evidenceReferences: ["quarantine.absent"])]
+                    [Finding(id: "quarantine.absent", status: .passed, severity: .information, confidence: .high, title: "Not marked as downloaded", explanation: "There is no com.apple.quarantine mark, so macOS won't warn because of one.", evidenceReferences: ["quarantine.absent"])]
                 )
             }
             return (
@@ -831,13 +831,13 @@ struct QuarantineInspector {
             return (
                 inspection,
                 [evidence],
-                [Finding(id: "quarantine.malformed", status: .inconclusive, severity: .warning, confidence: .low, title: "Quarantine metadata is malformed", explanation: "The com.apple.quarantine attribute exists, but its value does not match the expected four-field format. waxen cannot safely infer the original download context.", evidenceReferences: [evidence.id])]
+                [Finding(id: "quarantine.malformed", status: .inconclusive, severity: .warning, confidence: .low, title: "The download mark is unreadable", explanation: "The app carries a com.apple.quarantine mark, but not in the form macOS writes, so waxen can't tell where it came from.", evidenceReferences: [evidence.id])]
             )
         }
         return (
             inspection,
             [evidence],
-            [Finding(id: "quarantine.present", status: .warning, severity: .warning, confidence: .confirmed, title: "Quarantine metadata is present", explanation: "The app was marked as coming from an external download source, so macOS may apply additional Gatekeeper checks. Quarantine is a trigger, not necessarily the defect.", evidenceReferences: [evidence.id])]
+            [Finding(id: "quarantine.present", status: .warning, severity: .warning, confidence: .confirmed, title: "Marked as downloaded", explanation: "macOS looks harder at apps with this mark. It makes the warning appear, but it isn't what's wrong.", evidenceReferences: [evidence.id])]
         )
         #else
         return (

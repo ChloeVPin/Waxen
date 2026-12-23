@@ -64,7 +64,7 @@ public struct VerdictAlert {
         guard result.stdout.trimmingCharacters(in: .whitespacesAndNewlines) == Self.copyButton else {
             return .dismissed
         }
-        let share = ReportRenderer().renderShare(report, builder: builder)
+        let share = ReportRenderer(builder: builder).renderShare(report)
         return copy(share) ? .copied : .copyFailed
     }
 

@@ -1,6 +1,5 @@
 #!/bin/bash
-# GitHub Action entry for waxen. Calls the real waxen CLI.
-# It does not diagnose on its own and does not modify the target.
+# What the GitHub Action runs. It calls waxen once and passes on what it said.
 set -eu
 
 path="${WAXEN_PATH:-}"
@@ -10,6 +9,8 @@ report_path="${WAXEN_REPORT_PATH:-waxen-report.json}"
 fail_on_blocker="${WAXEN_FAIL_ON_BLOCKER:-true}"
 fail_on_error="${WAXEN_FAIL_ON_ERROR:-true}"
 allow_install="${WAXEN_INSTALL:-true}"
+
+root="$(cd "$(dirname "$0")/.." && pwd)"
 
 write_output() {
   local key="$1"
@@ -54,7 +55,6 @@ if [ -z "$bin" ]; then
     write_output "report-path" ""
     exit 78
   fi
-  root="$(cd "$(dirname "$0")/.." && pwd)"
   swift build -c release --package-path "$root"
   bin="$root/.build/release/waxen"
 fi
@@ -69,33 +69,39 @@ fi
 
 mkdir -p "$(dirname "$report_path")"
 
-# The plain-language verdict goes to the job summary and the `verdict` output.
+# One run does everything. The report holds the answer, so the job summary and
+# the outputs come from the report instead of from checking again.
+format="--json"
+[ "$json" = "true" ] || format="--details"
 set +e
-share="$("$bin" diagnose "$path" --share --no-color 2>/dev/null)"
-set -e
-verdict="$(printf '%s\n' "$share" | sed -n 's/^- \*\*Verdict:\*\* `\([a-z]*\)`.*/\1/p' | head -n 1)"
-if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -n "$verdict" ]; then
-  printf '%s\n' "$share" >>"$GITHUB_STEP_SUMMARY"
-fi
-
-set +e
-if [ "$json" = "true" ]; then
-  "$bin" diagnose "$path" --json --no-color >"$report_path"
-  status=$?
-else
-  "$bin" diagnose "$path" --details --no-color >"$report_path"
-  status=$?
-fi
+"$bin" diagnose "$path" "$format" --no-color >"$report_path"
+status=$?
 set -e
 
 launch_status=""
-if [ "$json" = "true" ] && [ -s "$report_path" ] && command -v python3 >/dev/null 2>&1; then
-  launch_status="$(python3 -c 'import json,sys
-try:
-    print(json.load(open(sys.argv[1])).get("launchStatus") or "")
-except Exception:
-    print("")
-' "$report_path")"
+verdict=""
+summary=""
+if [ "$json" = "true" ]; then
+  if [ -s "$report_path" ] && command -v python3 >/dev/null 2>&1; then
+    launch_status="$(python3 "$root/action/report.py" launch-status "$report_path")"
+    verdict="$(python3 "$root/action/report.py" verdict "$report_path")"
+    summary="$(python3 "$root/action/report.py" summary "$report_path")"
+  fi
+else
+  verdict="$(sed -n 's/^  Verdict  *\([a-z][a-z]*\).*/\1/p' "$report_path" | head -n 1)"
+  # The answer is everything above the list of checks.
+  [ -z "$verdict" ] || summary="$(printf '```\n'; sed '/^Checks$/,$d' "$report_path"; printf '```\n')"
+fi
+
+# waxen 0.3.0 and older leave the answer out of the report. Ask once more.
+if [ -z "$verdict" ]; then
+  set +e
+  summary="$("$bin" diagnose "$path" --share --no-color 2>/dev/null)"
+  set -e
+  verdict="$(printf '%s\n' "$summary" | sed -n 's/^- \*\*Verdict:\*\* `\([a-z]*\)`.*/\1/p' | head -n 1)"
+fi
+if [ -n "${GITHUB_STEP_SUMMARY:-}" ] && [ -n "$verdict" ]; then
+  printf '%s\n' "$summary" >>"$GITHUB_STEP_SUMMARY"
 fi
 
 write_output "exit-code" "$status"

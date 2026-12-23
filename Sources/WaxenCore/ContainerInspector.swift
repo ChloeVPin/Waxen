@@ -99,8 +99,8 @@ final class ContainerInspector {
                     status: status,
                     severity: .error,
                     confidence: .low,
-                    title: "Disk image could not be mounted",
-                    explanation: "waxen mounts disk images read-only with hdiutil and does not modify the original file. \(detail)",
+                    title: "Disk image doesn't open",
+                    explanation: "macOS couldn't open it, so waxen couldn't look for an app inside.",
                     evidenceReferences: ["container.unavailable"]
                 )],
                 cleanup: {}
@@ -122,7 +122,7 @@ final class ContainerInspector {
             method: "hdiutil-attach",
             searchRoot: mountPoint,
             successEvidenceID: "container.mounted",
-            successTitle: "Disk image mounted read-only",
+            successTitle: "Disk image opens",
             successDetail: "Mounted \(path) at \(mountPoint.path) without modifying the original image.",
             cleanup: cleanup
         )
@@ -182,8 +182,8 @@ final class ContainerInspector {
                         status: expand.launchError != nil ? .unavailable : .failed,
                         severity: .error,
                         confidence: .low,
-                        title: "Installer package could not be expanded",
-                        explanation: "waxen expands installer packages into a temporary directory and does not modify the original file. \(detail)",
+                        title: "Installer doesn't unpack",
+                        explanation: "macOS couldn't unpack it, so waxen couldn't look for an app inside.",
                         evidenceReferences: ["container.unavailable"]
                     )],
                     cleanup: {}
@@ -202,7 +202,7 @@ final class ContainerInspector {
             method: method,
             searchRoot: searchRoot,
             successEvidenceID: "container.expanded",
-            successTitle: "Installer package expanded",
+            successTitle: "Installer unpacks",
             successDetail: "Expanded \(path) into a temporary directory without modifying the original package. \(expandDetail)".trimmingCharacters(in: .whitespaces),
             cleanup: cleanup
         )
@@ -292,13 +292,13 @@ final class ContainerInspector {
                 status: .failed,
                 severity: .error,
                 confidence: .confirmed,
-                title: "Container does not contain an application",
-                explanation: "The disk image or installer package was opened read-only, but waxen could not find a nested .app bundle to diagnose.",
+                title: "No app inside",
+                explanation: "The disk image opens, but there is no app in it to check.",
                 evidenceReferences: ["container.no-app"],
                 suggestedActions: [SuggestedAction(
                     id: "container.choose-app",
-                    title: "Point waxen at the application",
-                    detail: "If the product is not an application bundle, this container is outside waxen scope. If the app is elsewhere, pass that .app path directly."
+                    title: "Check the installer or app directly",
+                    detail: "waxen checks apps (.app) and installers (.pkg) on their own too."
                 )]
             ))
             return ContainerUnpackResult(
@@ -329,8 +329,8 @@ final class ContainerInspector {
                 status: .warning,
                 severity: .warning,
                 confidence: .high,
-                title: "Container contains more than one application",
-                explanation: "waxen diagnosed \(chosen.lastPathComponent) as the primary nested application. Other bundles were recorded as evidence and were not separately diagnosed.",
+                title: "More than one app inside",
+                explanation: "waxen checked \(chosen.lastPathComponent). To check another one, copy it out and give waxen that copy.",
                 evidenceReferences: ["container.multiple-apps"]
             ))
         }
@@ -346,8 +346,8 @@ final class ContainerInspector {
             status: .passed,
             severity: .information,
             confidence: .confirmed,
-            title: "Nested application found",
-            explanation: "The container was opened read-only and the nested application will be diagnosed with the same .app checks.",
+            title: "App found inside",
+            explanation: "waxen checked it the same way as an app on its own.",
             evidenceReferences: ["container.app-found"]
         ))
 

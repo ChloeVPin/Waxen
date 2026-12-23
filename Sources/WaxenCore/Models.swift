@@ -432,7 +432,11 @@ public struct GatekeeperInspection: Codable, Equatable {
 public struct QuarantineInspection: Codable, Equatable {
     public let present: Bool
     public let flags: UInt32?
+    /// Written to JSON as seconds since 1 January 2001 UTC, Swift's own way of
+    /// counting. Existing scripts read it like that, so it stays.
     public let timestamp: Date?
+    /// The same moment as `timestamp`, as ISO 8601 in UTC.
+    public let downloadedAt: String?
     public let agent: String?
     public let eventIdentifier: String?
     public let rawValue: String?
@@ -448,6 +452,7 @@ public struct QuarantineInspection: Codable, Equatable {
         self.present = present
         self.flags = flags
         self.timestamp = timestamp
+        self.downloadedAt = timestamp.map { ISO8601DateFormatter().string(from: $0) }
         self.agent = agent
         self.eventIdentifier = eventIdentifier
         self.rawValue = rawValue
@@ -724,9 +729,8 @@ public struct CLIOptions: Equatable {
     public let command: CLICommand
     public let path: String
     public let json: Bool
-    public let verbose: Bool
     public let noColor: Bool
-    /// Print the full evidence report instead of the verdict.
+    /// Print every check behind the verdict as well.
     public let details: Bool
     /// Print a Markdown verdict for issues and chat.
     public let share: Bool
@@ -737,7 +741,6 @@ public struct CLIOptions: Equatable {
         command: CLICommand,
         path: String,
         json: Bool = false,
-        verbose: Bool = false,
         noColor: Bool = false,
         details: Bool = false,
         share: Bool = false,
@@ -746,7 +749,6 @@ public struct CLIOptions: Equatable {
         self.command = command
         self.path = path
         self.json = json
-        self.verbose = verbose
         self.noColor = noColor
         self.details = details
         self.share = share

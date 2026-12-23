@@ -1,67 +1,125 @@
 import Foundation
 
 public struct ReportRenderer {
-    public init() {}
+    private let builder: VerdictBuilder
 
-    public func render(_ report: DiagnosticReport, options: CLIOptions, color: Bool = false) throws -> String {
+    public init(builder: VerdictBuilder = VerdictBuilder()) {
+        self.builder = builder
+    }
+
+    /// `columns` is the terminal's width, or nil when the output goes to a file or a pipe.
+    public func render(
+        _ report: DiagnosticReport,
+        options: CLIOptions,
+        color: Bool = false,
+        columns: Int? = nil
+    ) throws -> String {
+        let color = color && !options.noColor
         if options.json {
             return try renderJSON(report)
         }
         if options.share {
             return renderShare(report)
         }
-        if options.command == .evidence || options.details || options.verbose {
-            return renderText(report, verbose: options.verbose, noColor: options.noColor, evidenceOnly: options.command == .evidence)
+        if options.command == .evidence {
+            return renderDetails(report, color: color, columns: columns, evidenceOnly: true)
         }
-        return renderVerdict(report, color: color && !options.noColor)
+        if options.details {
+            return renderDetails(report, color: color, columns: columns)
+        }
+        return renderVerdict(report, color: color, columns: columns)
     }
 
     // MARK: - Verdict
 
     /// The default view: one answer a non-developer can act on.
-    public func renderVerdict(
+    public func renderVerdict(_ report: DiagnosticReport, color: Bool = false, columns: Int? = nil) -> String {
+        var page = Page(color: color, columns: columns)
+        let verdict = builder.build(from: report)
+        answer(verdict, on: &page, labelWidth: verdict.facts.map(\.label.count).max() ?? 0)
+        if report.target.exists {
+            let command = "More: waxen \(shellQuoted(printable(report.target.inputPath))) --details"
+            page.blank()
+            page.paragraph(displayWidth(command) + 2 <= page.width ? command : "More: add --details", dim: true)
+        }
+        return page.text
+    }
+
+    private func answer(_ verdict: Verdict, on page: inout Page, labelWidth: Int) {
+        page.headline(page.style.glyph(verdict.kind), verdict.headline)
+        page.blank()
+        page.paragraph(verdict.explanation)
+        if !verdict.facts.isEmpty {
+            page.blank()
+            page.facts(verdict.facts.map { ($0.label, $0.value) }, labelWidth: labelWidth)
+        }
+        if let step = verdict.userStep {
+            page.blank()
+            page.paragraph(step, first: "→ ")
+        }
+        if let fix = verdict.developerFix, verdict.kind != .trusted, verdict.kind != .unknown {
+            page.blank()
+            page.paragraph("If you made this \(verdict.noun): \(fix)", dim: true)
+        }
+    }
+
+    // MARK: - Details
+
+    /// The same answer, then every check behind it, then Apple's own words.
+    public func renderDetails(
         _ report: DiagnosticReport,
         color: Bool = false,
-        builder: VerdictBuilder = VerdictBuilder()
+        columns: Int? = nil,
+        evidenceOnly: Bool = false
     ) -> String {
+        var page = Page(color: color, columns: columns)
         let verdict = builder.build(from: report)
-        let style = TerminalStyle(enabled: color)
-        var lines: [String] = []
+        let labelWidth = VerdictBuilder.appleLabel.count
+        if !evidenceOnly {
+            answer(verdict, on: &page, labelWidth: labelWidth)
+            page.section("Checks")
+            checks(report, shownFix: verdict.developerFix, on: &page)
+        }
+        for section in DetailSections(report: report, builder: builder).all(verdict: evidenceOnly ? nil : verdict) {
+            page.section(section.title)
+            page.facts(section.facts, labelWidth: labelWidth)
+        }
+        if !evidenceOnly, !report.diagnosis.limitations.isEmpty {
+            page.section("Limits")
+            report.diagnosis.limitations.forEach { page.paragraph($0) }
+        }
+        let outputs = AppleOutput.all(in: report)
+        if !outputs.isEmpty {
+            page.section("What Apple's tools said")
+            outputs.forEach { page.raw($0.source, $0.output) }
+        }
+        return page.text
+    }
 
-        lines.append("\(style.glyph(verdict.kind)) \(style.bold(verdict.headline))")
-        lines.append("")
-        lines.append(contentsOf: wrap(verdict.explanation, indent: "  "))
-
-        if !verdict.facts.isEmpty {
-            lines.append("")
-            let width = verdict.facts.map(\.label.count).max() ?? 0
-            for fact in verdict.facts {
-                let label = fact.label.padding(toLength: width, withPad: " ", startingAt: 0)
-                lines.append("  \(style.dim(label))  \(fact.value)")
+    private func checks(_ report: DiagnosticReport, shownFix: String?, on page: inout Page) {
+        // Problems first. A check that passed needs no more than its name.
+        var shownFixes = Set([shownFix].compactMap { $0 })
+        let order: [FindingStatus] = [.failed, .warning, .unavailable, .inconclusive, .skipped, .passed]
+        for status in order {
+            for finding in report.findings where finding.status == status {
+                page.item(page.style.glyph(status), finding.title)
+                guard status != .passed else { continue }
+                page.paragraph(AppleOutput.withoutTemporaryPaths(finding.explanation, in: report), depth: 2)
+                for action in finding.suggestedActions {
+                    let fix = "\(action.title). \(action.detail)"
+                    if shownFixes.insert(fix).inserted { page.paragraph("To fix: \(fix)", depth: 2) }
+                }
+                let doubt = finding.confidence == .confirmed ? "" : ", \(finding.confidence.rawValue) confidence"
+                page.paragraph(finding.id + doubt, depth: 2, dim: true)
+                page.blank()
             }
         }
-
-        if let step = verdict.userStep {
-            lines.append("")
-            lines.append(contentsOf: wrap(step, indent: "  ", firstPrefix: "→ "))
-        }
-
-        if let fix = verdict.developerFix, verdict.kind != .trusted, verdict.kind != .unknown {
-            lines.append("")
-            lines.append(contentsOf: wrap("If you made this \(verdict.noun): \(fix)", indent: "  ").map(style.dim))
-        }
-
-        if report.target.exists {
-            lines.append("")
-            lines.append(style.dim("  Evidence: waxen \(shellQuoted(report.target.inputPath)) --details"))
-        }
-        return lines.joined(separator: "\n") + "\n"
     }
 
     // MARK: - Share
 
     /// Markdown for a GitHub issue or chat. Contains file names, never full paths.
-    public func renderShare(_ report: DiagnosticReport, builder: VerdictBuilder = VerdictBuilder()) -> String {
+    public func renderShare(_ report: DiagnosticReport) -> String {
         let verdict = builder.build(from: report)
         var lines: [String] = []
         lines.append("### waxen: \(verdict.headline)")
@@ -96,171 +154,30 @@ public struct ReportRenderer {
     public func renderJSON(_ report: DiagnosticReport) throws -> String {
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.prettyPrinted, .sortedKeys]
-        let data = try encoder.encode(report)
+        let data = try encoder.encode(JSONReport(report: report, verdict: builder.build(from: report)))
         guard let output = String(data: data, encoding: .utf8) else {
             throw RendererError.encodingFailed
         }
         return output + "\n"
     }
+}
 
-    public func renderText(
-        _ report: DiagnosticReport,
-        verbose: Bool = false,
-        noColor: Bool = false,
-        evidenceOnly: Bool = false
-    ) -> String {
-        var lines: [String] = []
-        let status = report.launchStatus == .blocked ? "BLOCKED" : report.launchStatus == .clean ? "NO BLOCKER FOUND" : "INCONCLUSIVE"
-        lines.append("Launch status: \(status)")
-        lines.append("")
-        lines.append("Target:")
-        lines.append("  \(report.target.inputPath)")
-        if let resolvedPath = report.target.resolvedPath, resolvedPath != report.target.inputPath {
-            lines.append("  Resolved: \(resolvedPath)")
-        }
-        lines.append("  Kind: \(report.target.kind.rawValue)")
-        if let container = report.container {
-            lines.append("")
-            lines.append("Container:")
-            lines.append("  Unpack: \(container.unpackMethod)")
-            lines.append("  Nested app: \(container.nestedApplicationPath ?? "not found")")
-            if let detail = container.detail, !detail.isEmpty {
-                lines.append("  Detail: \(detail)")
-            }
-        }
-        lines.append("")
-        lines.append("Environment:")
-        lines.append("  macOS: \(report.environment.operatingSystem)")
-        lines.append("  Architecture: \(report.environment.hostArchitecture)")
-        lines.append("  Apple Silicon: \(report.environment.appleSilicon ? "yes" : "no")")
-        lines.append("")
+/// The report as it is, with the plain-language answer next to it.
+private struct JSONReport: Encodable {
+    let report: DiagnosticReport
+    let verdict: Verdict
 
-        if let bundle = report.bundle {
-            lines.append("Bundle:")
-            lines.append("  Info.plist: \(bundle.infoPlistValid ? "valid" : bundle.infoPlistReadable ? "invalid" : "unavailable")")
-            lines.append("  Bundle identifier: \(bundle.bundleIdentifier ?? "not present")")
-            lines.append("  Executable: \(bundle.executableName ?? "not declared")")
-            lines.append("  Executable path: \(bundle.executablePath ?? "not resolved")")
-            lines.append("  Executable exists: \(bundle.executableExists ? "yes" : "no")")
-            lines.append("  Executable readable: \(bundle.executableReadable ? "yes" : "no")")
-            if let macho = bundle.macho {
-                lines.append("  Mach-O: \(macho.isMachO ? macho.format.rawValue : "not recognized")")
-                lines.append("  Architectures: \(macho.architectures.isEmpty ? "none detected" : macho.architectures.joined(separator: ", "))")
-                lines.append("  Minimum macOS: \(macho.minimumOSVersion ?? "not present")")
-                lines.append("  SDK: \(macho.sdkVersion ?? "not present")")
-                lines.append("  LC_CODE_SIGNATURE: \(macho.hasCodeSignatureLoadCommand ? (macho.codeSignatureRangeValid ? "present and in bounds" : "present but invalid") : "absent")")
-            }
-            if let security = bundle.security {
-                lines.append("  Signature: \(security.signature.state.rawValue)")
-                lines.append("  Team ID: \(security.signature.teamID ?? "not present")")
-                lines.append("  Hardened Runtime: \(security.signature.hardenedRuntime.map { $0 ? "enabled" : "disabled" } ?? "unavailable")")
-                lines.append("  Stapled ticket: \(security.notarization.staple.rawValue)")
-                lines.append("  Gatekeeper: \(security.gatekeeper.result.rawValue)")
-                lines.append("  Quarantine: \(security.quarantine.present ? "present" : "absent")")
-            }
-            lines.append("")
-        }
+    private enum Key: CodingKey { case verdict }
 
-        if !evidenceOnly {
-            lines.append("Findings:")
-            for finding in report.findings {
-                lines.append("  \(symbol(for: finding.status, noColor: noColor)) \(finding.title) [\(finding.id)]")
-                lines.append("    \(finding.explanation)")
-                lines.append("    Confidence: \(finding.confidence.rawValue)")
-            }
-            lines.append("")
-            lines.append("Diagnosis:")
-            lines.append("  \(report.diagnosis.summary)")
-            lines.append("  Classification: \(report.diagnosis.classification.rawValue)")
-            lines.append("  Confidence: \(report.diagnosis.confidence.rawValue)")
-            if !report.diagnosis.triggerFindingIDs.isEmpty {
-                lines.append("  Trigger: \(report.diagnosis.triggerFindingIDs.joined(separator: ", "))")
-            }
-            if !report.diagnosis.limitations.isEmpty {
-                lines.append("  Limitations:")
-                report.diagnosis.limitations.forEach { lines.append("    - \($0)") }
-            }
-            lines.append("")
-        }
-
-        lines.append("Evidence:")
-        for item in report.evidence {
-            lines.append("  [\(item.id)] \(item.source)")
-            lines.append("    \(item.detail)")
-        }
-
-        if verbose && !report.findings.isEmpty {
-            lines.append("")
-            lines.append("Suggested actions:")
-            for finding in report.findings {
-                for action in finding.suggestedActions {
-                    lines.append("  - \(action.title): \(action.detail)")
-                }
-            }
-        }
-
-        return lines.joined(separator: "\n") + "\n"
-    }
-
-    private func symbol(for status: FindingStatus, noColor: Bool) -> String {
-        switch status {
-        case .passed:
-            return "✅"
-        case .failed:
-            return "❌"
-        case .warning:
-            return "⚠️"
-        case .skipped:
-            return "➖"
-        case .unavailable:
-            return "?"
-        case .inconclusive:
-            return "❔"
-        }
+    func encode(to encoder: Encoder) throws {
+        try report.encode(to: encoder)
+        var container = encoder.container(keyedBy: Key.self)
+        try container.encode(verdict, forKey: .verdict)
     }
 }
 
 private enum RendererError: Error {
     case encodingFailed
-}
-
-struct TerminalStyle {
-    let enabled: Bool
-
-    func glyph(_ kind: VerdictKind) -> String {
-        switch kind {
-        case .trusted: return paint("✓", "32")
-        case .cautious, .unsigned: return paint("●", "33")
-        case .tampered, .broken: return paint("✗", "31")
-        case .unknown: return paint("?", "90")
-        }
-    }
-
-    func bold(_ text: String) -> String { paint(text, "1") }
-    func dim(_ text: String) -> String { paint(text, "2") }
-
-    private func paint(_ text: String, _ code: String) -> String {
-        enabled ? "\u{1B}[\(code)m\(text)\u{1B}[0m" : text
-    }
-}
-
-/// Wraps prose to a readable width so indentation survives in narrow terminals.
-func wrap(_ text: String, width: Int = 76, indent: String, firstPrefix: String = "") -> [String] {
-    var lines: [String] = []
-    var current = indent + firstPrefix
-    let continuation = indent + String(repeating: " ", count: firstPrefix.count)
-    var lineHasWord = false
-    for word in text.split(separator: " ", omittingEmptySubsequences: true) {
-        if lineHasWord && current.count + 1 + word.count > width {
-            lines.append(current)
-            current = continuation + word
-        } else {
-            current += (lineHasWord ? " " : "") + word
-        }
-        lineHasWord = true
-    }
-    lines.append(current)
-    return lines
 }
 
 func shellQuoted(_ path: String) -> String {

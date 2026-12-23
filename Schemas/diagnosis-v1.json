@@ -2,6 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://github.com/ChloeVPin/waxen/blob/main/Schemas/diagnosis-v1.json",
   "title": "waxen diagnosis report",
+  "description": "Version 1.x only adds fields. Added in 1.1: verdict, installer, container.quarantine and quarantine.downloadedAt.",
   "type": "object",
   "required": [
     "schemaVersion",
@@ -15,26 +16,55 @@
     "evidence"
   ],
   "properties": {
-    "schemaVersion": { "const": "1.0" },
+    "schemaVersion": { "enum": ["1.0", "1.1"] },
     "toolVersion": { "type": "string" },
     "target": { "$ref": "#/$defs/target" },
     "environment": { "$ref": "#/$defs/environment" },
     "inspectionStatus": { "enum": ["complete", "target_missing", "invalid_target", "permission_limited", "security_unavailable"] },
     "launchStatus": { "enum": ["clean", "blocked", "inconclusive"] },
+    "verdict": { "$ref": "#/$defs/verdict" },
     "bundle": { "$ref": "#/$defs/bundle" },
     "container": { "$ref": "#/$defs/container" },
+    "installer": { "$ref": "#/$defs/installer" },
     "findings": { "type": "array", "items": { "$ref": "#/$defs/finding" } },
     "diagnosis": { "$ref": "#/$defs/diagnosis" },
     "evidence": { "type": "array", "items": { "$ref": "#/$defs/evidence" } }
   },
   "$defs": {
+    "verdict": {
+      "description": "The plain-language answer. Rely on kind and findingID; the sentences can be reworded.",
+      "type": "object",
+      "required": ["kind", "name", "subject", "headline", "explanation", "facts"],
+      "properties": {
+        "kind": { "enum": ["trusted", "cautious", "unsigned", "tampered", "broken", "unknown"] },
+        "name": { "type": "string" },
+        "subject": { "enum": ["app", "installer"] },
+        "headline": { "type": "string" },
+        "explanation": { "type": "string" },
+        "facts": { "type": "array", "items": { "$ref": "#/$defs/fact" } },
+        "userStep": { "type": ["string", "null"] },
+        "developerFix": { "type": ["string", "null"] },
+        "findingID": { "type": ["string", "null"] }
+      },
+      "additionalProperties": false
+    },
+    "fact": {
+      "type": "object",
+      "required": ["label", "value"],
+      "properties": {
+        "label": { "type": "string" },
+        "value": { "type": "string" }
+      },
+      "additionalProperties": false
+    },
+    "artifactKind": { "enum": ["application_bundle", "disk_image", "installer_package", "directory", "file", "missing", "unknown"] },
     "target": {
       "type": "object",
       "required": ["inputPath", "kind", "exists", "isDirectory", "isReadable"],
       "properties": {
         "inputPath": { "type": "string" },
         "resolvedPath": { "type": ["string", "null"] },
-        "kind": { "type": "string" },
+        "kind": { "$ref": "#/$defs/artifactKind" },
         "exists": { "type": "boolean" },
         "isDirectory": { "type": "boolean" },
         "isReadable": { "type": "boolean" }
@@ -55,11 +85,26 @@
       "type": ["object", "null"],
       "required": ["kind", "unpackMethod", "available"],
       "properties": {
-        "kind": { "type": "string" },
-        "unpackMethod": { "type": "string" },
+        "kind": { "$ref": "#/$defs/artifactKind" },
+        "unpackMethod": { "enum": ["none", "hdiutil-attach", "pkgutil-expand", "pkgutil-expand-full"] },
         "nestedApplicationPath": { "type": ["string", "null"] },
         "available": { "type": "boolean" },
-        "detail": { "type": ["string", "null"] }
+        "detail": { "type": ["string", "null"] },
+        "quarantine": { "$ref": "#/$defs/quarantine" }
+      },
+      "additionalProperties": false
+    },
+    "installer": {
+      "description": "The installer package itself, judged apart from any app inside it.",
+      "type": ["object", "null"],
+      "required": ["signature", "gatekeeper"],
+      "properties": {
+        "signature": { "enum": ["trusted", "untrusted", "expired", "revoked", "changed", "unsigned", "damaged", "unavailable"] },
+        "status": { "type": ["string", "null"], "description": "The status in pkgutil's own words." },
+        "identity": { "type": ["string", "null"] },
+        "teamID": { "type": ["string", "null"] },
+        "notarized": { "type": ["boolean", "null"], "description": "Missing when Apple's tools did not say." },
+        "gatekeeper": { "$ref": "#/$defs/gatekeeper" }
       },
       "additionalProperties": false
     },
@@ -134,7 +179,7 @@
       "type": "object",
       "required": ["state", "entitlements", "nested"],
       "properties": {
-        "state": { "type": "string" },
+        "state": { "enum": ["valid", "invalid", "unsigned", "ad_hoc", "unavailable", "inconclusive"] },
         "identity": { "type": ["string", "null"] },
         "teamID": { "type": ["string", "null"] },
         "identifier": { "type": ["string", "null"] },
@@ -162,13 +207,13 @@
     "notarization": {
       "type": "object",
       "required": ["staple"],
-      "properties": { "staple": { "type": "string" }, "detail": { "type": ["string", "null"] } },
+      "properties": { "staple": { "enum": ["valid", "absent", "invalid", "unavailable", "inconclusive"] }, "detail": { "type": ["string", "null"] } },
       "additionalProperties": false
     },
     "gatekeeper": {
       "type": "object",
       "required": ["result"],
-      "properties": { "result": { "type": "string" }, "detail": { "type": ["string", "null"] } },
+      "properties": { "result": { "enum": ["accepted", "rejected", "unavailable", "inconclusive"] }, "detail": { "type": ["string", "null"] } },
       "additionalProperties": false
     },
     "quarantine": {
@@ -177,7 +222,11 @@
       "properties": {
         "present": { "type": "boolean" },
         "flags": { "type": ["integer", "null"] },
-        "timestamp": { "type": ["number", "null"] },
+        "timestamp": {
+          "type": ["number", "null"],
+          "description": "Download time in seconds since 1 January 2001 UTC, not 1970. Add 978307200 for Unix time, or read downloadedAt."
+        },
+        "downloadedAt": { "type": ["string", "null"], "description": "The same time as ISO 8601 in UTC, such as 2026-11-03T09:12:00Z." },
         "agent": { "type": ["string", "null"] },
         "eventIdentifier": { "type": ["string", "null"] },
         "rawValue": { "type": ["string", "null"] }
@@ -189,7 +238,7 @@
       "required": ["id", "kind", "source", "detail", "observed"],
       "properties": {
         "id": { "type": "string" },
-        "kind": { "type": "string" },
+        "kind": { "enum": ["filesystem", "info_plist", "macho", "security", "notarization", "gatekeeper", "quarantine", "container", "process", "inference"] },
         "source": { "type": "string" },
         "detail": { "type": "string" },
         "observed": { "type": "boolean" }
@@ -226,11 +275,11 @@
       "type": "object",
       "required": ["classification", "triggerFindingIDs", "summary", "confidence", "limitations"],
       "properties": {
-        "classification": { "type": "string" },
+        "classification": { "enum": ["clean", "confirmed_blocker", "likely_blocker", "warning", "unrelated_issue", "unavailable_evidence", "post_launch_problem", "inconclusive"] },
         "primaryFindingID": { "type": ["string", "null"] },
         "triggerFindingIDs": { "type": "array", "items": { "type": "string" } },
         "summary": { "type": "string" },
-        "confidence": { "type": "string" },
+        "confidence": { "enum": ["confirmed", "high", "medium", "low"] },
         "limitations": { "type": "array", "items": { "type": "string" } }
       },
       "additionalProperties": false

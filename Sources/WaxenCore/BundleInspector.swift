@@ -617,9 +617,9 @@ public final class BundleInspector {
                         status: .warning,
                         severity: .warning,
                         confidence: .high,
-                        title: "Main executable does not contain arm64",
+                        title: "Not built for Apple silicon",
                         explanation: macho.supportsX86_64
-                            ? "The executable is x86_64-only. It may run through Rosetta 2, but waxen has not verified Rosetta availability."
+                            ? "This is an Intel app. It may run through Rosetta 2, but waxen didn't check whether Rosetta is installed."
                             : "The executable does not contain an arm64 slice required for native Apple Silicon execution.",
                         evidenceReferences: ["macho.inspection"],
                         suggestedActions: [SuggestedAction(
@@ -634,7 +634,7 @@ public final class BundleInspector {
                         status: .passed,
                         severity: .information,
                         confidence: .confirmed,
-                        title: "Main executable supports arm64",
+                        title: "Runs on Apple silicon",
                         explanation: "The main executable contains an arm64 Mach-O slice.",
                         evidenceReferences: ["macho.inspection"]
                     ))
@@ -675,7 +675,7 @@ public final class BundleInspector {
                 severity: .information,
                 confidence: .high,
                 title: "App bundle structure is valid",
-                explanation: "The .app directory, Info.plist, CFBundleExecutable, and declared executable path passed milestone-one checks.",
+                explanation: "The app has the files macOS needs to start it.",
                 evidenceReferences: evidenceIDs
             ))
         }
@@ -727,8 +727,8 @@ public final class BundleInspector {
                     status: .warning,
                     severity: .warning,
                     confidence: .confirmed,
-                    title: "Download container is quarantined",
-                    explanation: "The disk image or installer package carries com.apple.quarantine. That is a trigger for Gatekeeper assessment of the nested application, not by itself the defect.",
+                    title: "Marked as downloaded",
+                    explanation: "macOS looks harder at files with this mark. It makes the warning appear, but it isn't what's wrong.",
                     evidenceReferences: ["container.quarantine"]
                 )
                 containerFindings.append(finding)
@@ -882,9 +882,9 @@ public final class BundleInspector {
     private func containerLimitation(kind: ArtifactKind) -> String {
         switch kind {
         case .diskImage:
-            return "The disk image was mounted read-only in a temporary mount point and was not modified."
+            return "The disk image was mounted read-only in a temporary folder and not changed."
         case .installerPackage:
-            return "The installer package was expanded into a temporary directory and was not modified."
+            return "The installer was unpacked into a temporary folder. It was not run or changed."
         default:
             return "The distribution container was opened read-only and was not modified."
         }

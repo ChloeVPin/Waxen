@@ -237,7 +237,7 @@ final class VerdictTests: XCTestCase {
             launchStatus: .blocked,
             path: "/Users/someone/Downloads/My_App.app"
         )
-        let share = ReportRenderer().renderShare(report, builder: builder)
+        let share = ReportRenderer(builder: builder).renderShare(report)
         XCTAssertFalse(share.contains("/Users/someone"))
         XCTAssertTrue(share.contains("**My\\_App.app**"))
         XCTAssertTrue(share.contains("- **Verdict:** `tampered`"))
@@ -250,7 +250,7 @@ final class VerdictTests: XCTestCase {
             signature: .valid, identity: identity, teamID: "ABCDE12345",
             staple: .valid, gatekeeper: .accepted, launchStatus: .clean
         )
-        let text = ReportRenderer().renderVerdict(report, builder: builder)
+        let text = ReportRenderer(builder: builder).renderVerdict(report)
         XCTAssertTrue(text.hasPrefix("✓ This app checks out."))
         XCTAssertTrue(text.contains("Made by           Jane Doe (ABCDE12345)"))
         XCTAssertTrue(text.contains("→ "))

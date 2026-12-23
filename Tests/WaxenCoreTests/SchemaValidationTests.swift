@@ -8,7 +8,7 @@ final class SchemaValidationTests: XCTestCase {
         let data = try JSONEncoder().encode(report)
         let decoded = try JSONDecoder().decode(DiagnosticReport.self, from: data)
 
-        XCTAssertEqual(decoded.schemaVersion, "1.0")
+        XCTAssertEqual(decoded.schemaVersion, "1.1")
         XCTAssertEqual(decoded, report)
         XCTAssertNotNil(decoded.diagnosis.summary)
     }
@@ -23,6 +23,25 @@ final class SchemaValidationTests: XCTestCase {
         for key in required {
             XCTAssertNotNil(object[key], "missing emitted field: \(key)")
         }
+    }
+
+    func testTheOldDownloadDateStaysAndANewOneIsClear() throws {
+        // 3 Nov 2026 09:12 UTC.
+        let date = Date(timeIntervalSince1970: 1_793_697_120)
+        let quarantine = QuarantineInspection(present: true, timestamp: date)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: JSONEncoder().encode(quarantine)) as? [String: Any])
+        XCTAssertEqual(object["downloadedAt"] as? String, "2026-11-03T09:12:00Z")
+        XCTAssertEqual(object["timestamp"] as? Double, 1_793_697_120 - 978_307_200, "seconds since 2001, as in schema 1.0")
+    }
+
+    func testJSONCarriesTheVerdictAndStillDecodes() throws {
+        let report = BundleInspector(performSecurityChecks: false).inspect(pathString: missingPath().path)
+        let data = Data(try ReportRenderer().renderJSON(report).utf8)
+        let object = try XCTUnwrap(JSONSerialization.jsonObject(with: data) as? [String: Any])
+        let verdict = try XCTUnwrap(object["verdict"] as? [String: Any])
+        XCTAssertEqual(verdict["kind"] as? String, "unknown")
+        XCTAssertEqual(verdict["findingID"] as? String, "target.missing")
+        XCTAssertEqual(try JSONDecoder().decode(DiagnosticReport.self, from: data), report)
     }
 
     func testValidatorRejectsAnUnknownTopLevelProperty() throws {

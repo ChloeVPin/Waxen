@@ -20,7 +20,7 @@ public enum VerdictKind: String, Codable, CaseIterable {
     case unknown
 }
 
-public struct VerdictFact: Equatable {
+public struct VerdictFact: Codable, Equatable {
     public let label: String
     public let value: String
 
@@ -30,7 +30,7 @@ public struct VerdictFact: Equatable {
     }
 }
 
-public struct Verdict: Equatable {
+public struct Verdict: Codable, Equatable {
     public let kind: VerdictKind
     public let appName: String
     public let headline: String
@@ -44,6 +44,10 @@ public struct Verdict: Equatable {
     public let findingID: String?
     /// What was judged, for sentences like "If you made this installer".
     public let noun: String
+
+    private enum CodingKeys: String, CodingKey {
+        case kind, appName = "name", headline, explanation, facts, userStep, developerFix, findingID, noun = "subject"
+    }
 
     public init(
         kind: VerdictKind,
@@ -537,7 +541,7 @@ public struct VerdictBuilder {
         }
     }
 
-    private func downloaded(_ quarantine: QuarantineInspection) -> String? {
+    func downloaded(_ quarantine: QuarantineInspection) -> String? {
         guard quarantine.present else { return nil }
         let agent = quarantine.agent.flatMap(Self.agentName)
         let date = quarantine.timestamp.map(formatDate)

@@ -19,6 +19,27 @@ func colorEnabled(_ options: CLIOptions) -> Bool {
     return environment["TERM"] != "dumb"
 }
 
+/// The width of the terminal, or nil when the output goes to a file or a pipe.
+func terminalColumns() -> Int? {
+    var size = winsize()
+    guard isatty(STDOUT_FILENO) == 1, ioctl(STDOUT_FILENO, TIOCGWINSZ, &size) == 0, size.ws_col > 0 else { return nil }
+    return Int(size.ws_col)
+}
+
+/// Apple's tools can take several seconds on a big app. Says so on the
+/// terminal while `work` runs, and leaves nothing behind.
+func whileChecking<Result>(_ path: String, _ work: () -> Result) -> Result {
+    var size = winsize()
+    let environment = ProcessInfo.processInfo.environment
+    guard isatty(STDERR_FILENO) == 1, environment["TERM"] != "dumb",
+          ioctl(STDERR_FILENO, TIOCGWINSZ, &size) == 0
+    else { return work() }
+    let line = CheckingLine(path: path, columns: Int(size.ws_col))
+    writeErr(environment["NO_COLOR"] == nil ? "\u{1B}[2m\(line.text)\u{1B}[0m" : line.text)
+    defer { writeErr(line.erase) }
+    return work()
+}
+
 func runFinder(_ action: FinderActionCommand) -> Never {
     let finder = FinderAction()
     do {
@@ -54,7 +75,7 @@ do {
     if case let .finder(action) = options.command {
         runFinder(action)
     }
-    let report = DiagnosticPipeline().diagnose(path: options.path)
+    let report = whileChecking(options.path) { DiagnosticPipeline().diagnose(path: options.path) }
     if options.alert {
         // Finder shows a generic error for any nonzero exit, so the alert
         // itself carries the result and the process exits cleanly.
@@ -64,7 +85,7 @@ do {
         }
         exit(WaxenExitCode.ok.rawValue)
     }
-    let output = try ReportRenderer().render(report, options: options, color: colorEnabled(options))
+    let output = try ReportRenderer().render(report, options: options, color: colorEnabled(options), columns: terminalColumns())
     writeOut(output)
     exit(report.exitCode.rawValue)
 } catch CLIParseError.help {

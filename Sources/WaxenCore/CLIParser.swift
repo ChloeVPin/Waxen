@@ -65,7 +65,6 @@ public struct CLIParser {
 
         var path: String?
         var json = false
-        var verbose = false
         var noColor = false
         var details = false
         var share = false
@@ -75,11 +74,9 @@ public struct CLIParser {
             switch argument {
             case "--json":
                 json = true
-            case "--verbose":
-                verbose = true
             case "--no-color":
                 noColor = true
-            case "--details":
+            case "--details", "--verbose": // --verbose is the old name
                 details = true
             case "--share":
                 share = true
@@ -107,7 +104,6 @@ public struct CLIParser {
             command: command,
             path: path,
             json: json,
-            verbose: verbose,
             noColor: noColor,
             details: details,
             share: share,
@@ -132,17 +128,20 @@ public struct CLIParser {
     }
 
     public static let usage = """
-    Usage:
-      waxen <MyApp.app|MyApp.dmg|MyApp.pkg>      Why won't it open? One plain answer.
-      waxen <path> --details                      The full evidence report
-      waxen <path> --share                        Markdown to paste into an issue
-      waxen <path> --json                         Machine-readable report
-      waxen evidence <path>                       Evidence only, no diagnosis
-      waxen finder install                        Add "Why Won't This Open?" to Finder
-      waxen finder uninstall                      Remove it again
-      waxen --version
+    Find out why macOS won't open an app, disk image or installer.
 
-    Options: --details  --verbose  --share  --json  --no-color
-    waxen only reads. It never changes the app you check.
+      waxen MyApp.dmg           One plain answer
+      waxen evidence MyApp.dmg  What Apple's tools said, without an answer
+      waxen finder install      Add "Why Won't This Open?" to Finder
+      waxen finder uninstall    Take it out again
+
+      --details   The answer, then every check behind it
+      --share     The answer as Markdown, for a bug report
+      --json      The full report, for scripts
+      --no-color  No color, even in a terminal
+      --version   The version you have
+      --help      This help
+
+    waxen only reads. It never changes or runs what it checks.
     """
 }

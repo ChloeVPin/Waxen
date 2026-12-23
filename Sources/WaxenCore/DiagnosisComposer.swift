@@ -46,7 +46,7 @@ enum DiagnosisComposer {
         }
         var limitations: [String] = {
             #if os(macOS)
-            return ["Nested code is scanned from common bundle locations; unified logs, TCC, sandbox, and App Translocation are not inspected yet."]
+            return ["waxen doesn't look at system logs, privacy permissions, the sandbox or App Translocation."]
             #else
             return ["Apple security checks require macOS and were not available in this build."]
             #endif

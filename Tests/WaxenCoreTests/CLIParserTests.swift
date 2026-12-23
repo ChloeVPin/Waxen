@@ -9,15 +9,24 @@ final class CLIParserTests: XCTestCase {
             "diagnose",
             "MyApp.app",
             "--json",
-            "--verbose",
             "--no-color"
         ])
 
         XCTAssertEqual(options.command, .diagnose)
         XCTAssertEqual(options.path, "MyApp.app")
         XCTAssertTrue(options.json)
-        XCTAssertTrue(options.verbose)
         XCTAssertTrue(options.noColor)
+    }
+
+    func testVerboseIsASilentAliasForDetails() throws {
+        XCTAssertEqual(try parser.parse(["MyApp.app", "--verbose"]), try parser.parse(["MyApp.app", "--details"]))
+        XCTAssertFalse(CLIParser.usage.contains("--verbose"))
+    }
+
+    func testHelpFitsANarrowTerminal() {
+        for line in CLIParser.usage.split(separator: "\n") {
+            XCTAssertLessThanOrEqual(line.count, 70, String(line))
+        }
     }
 
     func testEvidenceCommandParses() throws {
