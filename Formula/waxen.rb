@@ -1,8 +1,8 @@
 class Waxen < Formula
   desc "Find out why macOS won't open an app, disk image or installer"
   homepage "https://github.com/ChloeVPin/Waxen"
-  url "https://github.com/ChloeVPin/Waxen/releases/download/v0.3.0/waxen-0.3.0-source.tar.gz"
-  sha256 "9e29ddc4f620b869281a0aa630d49132663269dfec3c8ee446cfd9c47a85515c"
+  url "https://github.com/ChloeVPin/Waxen/releases/download/v0.4.0/waxen-0.4.0-source.tar.gz"
+  sha256 "28dc435c812fd6c611032c3477dc658436e52b5fac4070af227005cf95f73a33"
   license "MIT"
   head "https://github.com/ChloeVPin/Waxen.git", branch: "main"
 

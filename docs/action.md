@@ -3,7 +3,7 @@
 Fail a macOS job when the app, disk image or installer you built wouldn't open. The file is only read.
 
 ```yaml
-- uses: ChloeVPin/Waxen@v0.3.0
+- uses: ChloeVPin/Waxen@v0.4.0
   with:
     path: dist/MyApp.dmg
 ```
